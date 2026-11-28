@@ -145,6 +145,7 @@ public partial class ControllerWindow : Window
         StartInternetMonitor();
         StartPeriodicReview();
         EnsureTodoOverlay().Show();
+        if (_settings.DesktopPetVisible) SetDesktopPetVisible(true);
         UpdateOverlayStates();
     }
 
@@ -153,6 +154,7 @@ public partial class ControllerWindow : Window
         if (_todoOverlayWindow != null) return _todoOverlayWindow;
         var overlay = new TodoOverlayWindow(_settings);
         _todoOverlayWindow = overlay;
+        overlay.TodoCompleted += CelebrateDesktopPet;
         overlay.AddTodoRequested += () =>
         {
             var entry = new NoteEntryWindow(NoteType.Todo, _settings);
@@ -378,7 +380,7 @@ public partial class ControllerWindow : Window
                     NoteCommandAction.AddTodo => new NoteEntryWindow(NoteType.Todo, _settings),
                     NoteCommandAction.AddNote => new NoteEntryWindow(NoteType.Note, _settings),
                     NoteCommandAction.AddReminder => new NoteEntryWindow(NoteType.Reminder, _settings),
-                    NoteCommandAction.ViewNotes => new NotesViewerWindow(_settings),
+                    NoteCommandAction.ViewNotes => CreateNotesViewer(),
                     _ => null
                 };
                 if (noteWindow != null)
@@ -578,6 +580,7 @@ public partial class ControllerWindow : Window
 
     private void UpdateOverlayStates()
     {
+        UpdateDesktopPetTimerState();
         var herd = _timerManager.HerdSessions;
         var active = _timerManager.Active;
 
@@ -715,7 +718,11 @@ public partial class ControllerWindow : Window
                 ? session.ClockTarget - now.ToLocalTime()
                 : session.CountdownRemaining - delta;
             session.CountdownRemaining = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
-            if (remaining <= TimeSpan.Zero) PauseBehaviorTimer(session, now);
+            if (remaining <= TimeSpan.Zero)
+            {
+                PauseBehaviorTimer(session, now);
+                CelebrateDesktopPet();
+            }
         }
 
         UpdateOverlayStates();
@@ -1351,6 +1358,7 @@ public partial class ControllerWindow : Window
             overlay.SetClickThrough(_settings.ClickThrough);
             overlay.SetHideFromCapture(_settings.HideOverlayFromCapture);
         }
+        _desktopPet?.SetCaptureAffinity(_settings.HideOverlayFromCapture);
         RefreshDisplayOverlayAppearance();
         UpdateOverlayStates();
         UpdateActiveTimerDisplay();
@@ -1483,6 +1491,7 @@ public partial class ControllerWindow : Window
         if(!_previewMode)StopHabiticaSync();
         _todoOverlayWindow?.Close();
         _todoOverlayWindow = null;
+        _desktopPet?.Close();
         _timer.Stop();
         _saveTimer.Stop();
         _idleTimer.Stop();

@@ -124,6 +124,8 @@ namespace StopwatchOverlay
         public int IdleMinutes { get; set; } = 5;
     }
 
+    public sealed record DesktopPetPosition(int X, int Y);
+
     public class AppSettings
     {
         private const uint VK_F2 = 0x71;
@@ -220,6 +222,9 @@ namespace StopwatchOverlay
         public bool TodoOverlayHasPosition { get; set; }
         public int TodoOverlayLeft { get; set; }
         public int TodoOverlayTop { get; set; }
+
+        public bool DesktopPetVisible { get; set; }
+        public DesktopPetPosition? DesktopPetPosition { get; set; }
 
         // Options
         public bool AutoStart { get; set; } = false;

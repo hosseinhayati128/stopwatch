@@ -48,6 +48,7 @@ public partial class TodoOverlayWindow : Window
 
     public bool IsExpanded { get; private set; }
     public event Action? AddTodoRequested;
+    internal event Action? TodoCompleted;
 
     public TodoOverlayWindow() : this(new AppSettings()) { }
 
@@ -270,7 +271,11 @@ public partial class TodoOverlayWindow : Window
                     if (!mutation.LocalResult.Success)
                         ShowError(mutation.LocalResult.Message ?? "Could not save this todo. Try again.",
                             completed ? "Couldn’t mark task complete" : "Couldn’t reopen task");
-                    else ShowSaveResult(mutation.SyncWarning);
+                    else
+                    {
+                        ShowSaveResult(mutation.SyncWarning);
+                        if (completed && !entry.IsCompleted) TodoCompleted?.Invoke();
+                    }
                     _snapshot = null;
                     Dispatcher.UIThread.Post(() => { ReloadTodos(); _nextSyncUtc = DateTime.MinValue; _ = SynchronizeTelegramAsync(); });
                 };

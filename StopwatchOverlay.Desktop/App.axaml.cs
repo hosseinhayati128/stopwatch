@@ -72,6 +72,12 @@ public partial class App : Application
         dashboard.Activate();
     }
 
+    private void OnToggleDesktopPetClicked(object? sender, EventArgs e)
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: Views.ControllerWindow controller })
+            controller.ToggleDesktopPet();
+    }
+
     private void OnExitClicked(object? sender, EventArgs e)
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

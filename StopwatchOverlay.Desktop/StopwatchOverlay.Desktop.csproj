@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="../design/desktop-pet/luffy/pet.json" Link="Assets/DesktopPet/Luffy/pet.json" />
+    <AvaloniaResource Include="../design/desktop-pet/luffy/sprites.png" Link="Assets/DesktopPet/Luffy/sprites.png" />
     <EmbeddedResource Include="Platform/portal_hotkeys.py" />
   </ItemGroup>
 

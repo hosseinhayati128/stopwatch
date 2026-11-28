@@ -24,6 +24,7 @@
                     <NativeMenu>
                         <NativeMenuItem Header="Open Stopwatch" Click="OnOpenControllerClicked" />
                         <NativeMenuItem Header="Dashboard" Click="OnOpenDashboardClicked" />
+                        <NativeMenuItem Header="Show / Hide Luffy" Click="OnToggleDesktopPetClicked" />
                         <NativeMenuItemSeparator />
                         <NativeMenuItem Header="Exit" Click="OnExitClicked" />
                     </NativeMenu>
