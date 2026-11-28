@@ -48,10 +48,15 @@ internal static class DesktopPetChecks
             Require(pet.Position == drop && settings.DesktopPetPosition == new DesktopPetPosition(drop.X, drop.Y),
                 "Changing the display layout discarded the most recent drop.");
 
+            VerifyGlances(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
             TodoReorderChecks.Press(pet, pointer, pet);
+            Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+            Require(LookIndex(pet) == -1, "A pressed or dragged pet must leave its look pose.");
             TodoReorderChecks.Release(pet, pointer, pet, new Point(48, 48));
-            Require(Animation(pet) == "greet" && pet.Position == drop, "A left-click must wave in place.");
+            Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+            Require(Animation(pet) == "greet" && LookIndex(pet) == -1 && pet.Position == drop,
+                "A left-click must wave in place, with priority over a glance.");
             for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle", "Luffy must return to idle after waving.");
 
@@ -69,7 +74,9 @@ internal static class DesktopPetChecks
             var transport = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Resume"));
             transport.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Close();
-            Require(foreground.IsRunning && Animation(pet) == "working", "The pet menu must start the selected timer.");
+            Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+            Require(foreground.IsRunning && Animation(pet) == "working" && LookIndex(pet) == -1,
+                "Starting the selected timer must take priority over a glance.");
             Call(controller, "ToggleSessionStartPause", other);
             pet.RaiseEvent(new ContextRequestedEventArgs());
             var stalePause = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Pause"));
@@ -91,7 +98,9 @@ internal static class DesktopPetChecks
             countdown.LastCountdownUpdateUtc = DateTime.UtcNow.AddSeconds(-1);
             countdown.IsRunning = true;
             Call(controller, "OnTimerTick", null, EventArgs.Empty);
-            Require(!countdown.IsRunning && Animation(pet) == "celebrate", "A finished countdown must trigger a celebration.");
+            Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+            Require(!countdown.IsRunning && Animation(pet) == "celebrate" && LookIndex(pet) == -1,
+                "A countdown celebration must take priority over a glance.");
             AdvanceCelebration(pet);
             Call(controller, "OnTimerTick", null, EventArgs.Empty);
             Require(Animation(pet) == "idle", "A finished countdown replayed its celebration.");
@@ -139,6 +148,48 @@ internal static class DesktopPetChecks
 
     private static Window Pet(ControllerWindow controller) => (Window)GetField(controller, "_desktopPet")!;
     private static string Animation(Window pet) => (string)GetField(pet, "_animationName")!;
+    private static int LookIndex(Window pet) => (int)GetField(pet, "_lookIndex")!;
+
+    private static Point CursorDirection(Window pet, double degrees)
+    {
+        double angle = degrees * Math.PI / 180;
+        return new Point(pet.ClientSize.Width / 2 + 55 * Math.Sin(angle),
+            pet.ClientSize.Height / 2 - 55 * Math.Cos(angle));
+    }
+
+    private static void VerifyGlances(Window pet)
+    {
+        var sprite = (Image)GetField(pet, "_sprite")!;
+        var anchor = pet.Position;
+        Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+        var directions = (Array)GetField(pet, "_lookFrames")!;
+        Require(directions.Length == 16, "The bundled Luffy pack must expose all 16 directions.");
+        for (int index = 0; index < directions.Length; index++)
+        {
+            Call(pet, "UpdateGlance", CursorDirection(pet, index * 22.5));
+            Require(LookIndex(pet) == index && ReferenceEquals(sprite.Source, directions.GetValue(index)),
+                $"Luffy selected the wrong sprite for direction {index}.");
+        }
+        Call(pet, "UpdateGlance", CursorDirection(pet, 0));
+        Call(pet, "UpdateGlance", CursorDirection(pet, 13));
+        Require(LookIndex(pet) == 0, "A small movement across a direction boundary should keep the current glance.");
+        Call(pet, "UpdateGlance", CursorDirection(pet, 16));
+        Require(LookIndex(pet) == 1, "A sustained change beyond the boundary should pick the new direction.");
+        Call(pet, "AdvanceFrame");
+        Require(ReferenceEquals(sprite.Source, directions.GetValue(1)), "An idle blink should not interrupt a glance.");
+
+        var centerY = pet.ClientSize.Height / 2;
+        Call(pet, "UpdateGlance", new Point(-85, centerY));
+        Require(LookIndex(pet) == -1 && !directions.Cast<object>().Contains(sprite.Source!),
+            "Luffy should return to the idle animation when the pointer leaves.");
+        Call(pet, "UpdateGlance", new Point(-68, centerY));
+        Require(LookIndex(pet) == -1, "A pointer outside the entry radius should not wake a new glance.");
+        Call(pet, "UpdateGlance", new Point(-60, centerY));
+        Require(LookIndex(pet) == 12, "A nearby pointer to the left should turn Luffy left.");
+        Call(pet, "UpdateGlance", new Point(-68, centerY));
+        Require(LookIndex(pet) == 12 && pet.Position == anchor,
+            "A glance should stay steady near its outer edge and keep Luffy in place.");
+    }
 
     private static void AdvanceCelebration(Window pet)
     {
