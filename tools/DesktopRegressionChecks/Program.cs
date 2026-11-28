@@ -37,6 +37,18 @@ void Press(SharpHookHotKeyService service, KeyboardHookEventArgs key) =>
 void Release(SharpHookHotKeyService service, KeyCode key) =>
     typeof(SharpHookHotKeyService).GetMethod("OnKeyReleased", Private)?.Invoke(service, new object?[] { null, Key(key) });
 
+if (args.Contains("--desktop-pet"))
+{
+    AppBuilder.Configure<FrameSizePreviewApp>().UsePlatformDetect()
+        .With(new Win32PlatformOptions { RenderingMode = new[] { Win32RenderingMode.Software } })
+        .WithInterFont().SetupWithoutStarting();
+    Application.Current!.Styles.Add(new Avalonia.Themes.Fluent.FluentTheme());
+    Application.Current.Styles.Add(new StyleInclude(new Uri("avares://StopwatchOverlay.Desktop/"))
+    { Source = new Uri("avares://StopwatchOverlay.Desktop/Styles/AppStyles.axaml") });
+    Check("Luffy position, animation, timer commands, and todo completion", DesktopPetChecks.Run);
+    Environment.Exit(failures == 0 ? 0 : 1);
+}
+
 if(args.Contains("--panel-frame-baseline")||args.Contains("--panel-frame-checks"))
 {
     AppBuilder.Configure<FrameSizePreviewApp>().UsePlatformDetect()

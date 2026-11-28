@@ -27,6 +27,7 @@ public partial class NotesViewerWindow : Window
     private string _loadTitle = "Could not load notes";
     private ConfirmationDialogWindow? _deleteReminderDialog;
     private (string Vault, string Folder, string Account, string Client, bool Enabled)? _loadedNotesContext;
+    internal event Action? TodoCompleted;
 
     public NotesViewerWindow() : this(new AppSettings())
     {
@@ -270,8 +271,11 @@ public partial class NotesViewerWindow : Window
                     () => ObsidianNotesSync.SetEntryCompleted(_settings.ObsidianVaultFolder, entry, value, _settings.NotesSubfolder));
                 LoadNotes();
                 ShowMutationStatus(mutation);
-                if (mutation.LocalResult.Success && entry.Type == NoteType.Todo && _settings.TelegramEnabled)
-                    _ = TelegramNotesSync.SyncTodoCompletionsAsync(_settings);
+                if (mutation.LocalResult.Success && entry.Type == NoteType.Todo)
+                {
+                    if (value && !entry.IsCompleted) TodoCompleted?.Invoke();
+                    if (_settings.TelegramEnabled) _ = TelegramNotesSync.SyncTodoCompletionsAsync(_settings);
+                }
             };
             Grid.SetColumn(completed, 0); grid.Children.Add(completed);
         }
