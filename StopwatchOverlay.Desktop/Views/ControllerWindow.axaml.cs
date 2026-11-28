@@ -714,14 +714,19 @@ public partial class ControllerWindow : Window
 
             var delta = session.LastCountdownUpdateUtc == default ? TimeSpan.Zero : now - session.LastCountdownUpdateUtc;
             session.LastCountdownUpdateUtc = now;
+            var previousRemaining = session.CountdownRemaining;
             var remaining = session.UseClockTarget && session.ClockTarget != default
                 ? session.ClockTarget - now.ToLocalTime()
-                : session.CountdownRemaining - delta;
+                : previousRemaining - delta;
             session.CountdownRemaining = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
             if (remaining <= TimeSpan.Zero)
             {
                 PauseBehaviorTimer(session, now);
                 CelebrateDesktopPet();
+            }
+            else if (previousRemaining >= CountdownHeadsUpThreshold && remaining < CountdownHeadsUpThreshold)
+            {
+                _desktopPet?.PlayEventReaction("countdown.near_end");
             }
         }
 

@@ -27,7 +27,8 @@ internal sealed partial class DesktopPetWindow : Window
     private static readonly JsonSerializerOptions ManifestOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
-        Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null);
+        Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
+        Dictionary<string, string>? EventReactions = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -35,6 +36,7 @@ internal sealed partial class DesktopPetWindow : Window
     private readonly Image _sprite = new() { IsHitTestVisible = false };
     private readonly Bitmap _atlas;
     private readonly Dictionary<string, SpriteAnimation> _animations;
+    private readonly Dictionary<string, string> _eventReactions;
     private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
     private readonly DispatcherTimer _frameTimer = new();
     private readonly DispatcherTimer _positionTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -59,6 +61,7 @@ internal sealed partial class DesktopPetWindow : Window
         using var sprites = AssetLoader.Open(new Uri(AssetRoot, pack.SpriteSheet));
         _atlas = new Bitmap(sprites);
         _animations = pack.Animations;
+        _eventReactions = pack.EventReactions ?? [];
         foreach (var animation in _animations.Values)
         {
             foreach (var frame in animation.Frames)
@@ -144,6 +147,16 @@ internal sealed partial class DesktopPetWindow : Window
     {
         if (_animationName == Celebration) _queuedCelebrations++;
         else Play(Celebration);
+    }
+
+    internal void PlayEventReaction(string eventName)
+    {
+        if (!_animations[_animationName].Loop || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
+        if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
+            && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
+        {
+            Play(animation);
+        }
     }
 
     private void AdvanceFrame()

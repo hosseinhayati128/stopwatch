@@ -94,13 +94,33 @@ internal static class DesktopPetChecks
             var countdown = timers.Sessions[1];
             countdown.Mode = 2;
             countdown.CountdownInitialized = true;
+            countdown.CountdownRemaining = TimeSpan.FromSeconds(11);
+            countdown.LastCountdownUpdateUtc = DateTime.UtcNow;
+            countdown.IsRunning = true;
+            Call(controller, "OnTimerTick", null, EventArgs.Empty);
+            Require(Animation(pet) == "working", "A countdown above ten seconds must keep its working loop.");
+
+            countdown.CountdownRemaining = TimeSpan.FromSeconds(10);
+            countdown.LastCountdownUpdateUtc = DateTime.UtcNow.AddSeconds(-1);
+            Call(controller, "OnTimerTick", null, EventArgs.Empty);
+            Require(countdown.IsRunning && Animation(pet) == "heads_up" && pet.Position == drop,
+                "Crossing ten seconds must play Luffy's heads-up in place.");
+            for (int frame = 0; frame < 5; frame++) Call(pet, "AdvanceFrame");
+            Call(controller, "OnTimerTick", null, EventArgs.Empty);
+            Require(Animation(pet) == "working",
+                "Luffy must return to working without replaying the heads-up on each tick.");
+
+            countdown.CountdownRemaining = TimeSpan.FromSeconds(11);
+            countdown.LastCountdownUpdateUtc = DateTime.UtcNow.AddSeconds(-2);
+            Call(controller, "OnTimerTick", null, EventArgs.Empty);
+            Require(Animation(pet) == "heads_up", "Extending the countdown must allow another threshold crossing.");
+
             countdown.CountdownRemaining = TimeSpan.FromMilliseconds(1);
             countdown.LastCountdownUpdateUtc = DateTime.UtcNow.AddSeconds(-1);
-            countdown.IsRunning = true;
             Call(controller, "OnTimerTick", null, EventArgs.Empty);
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
             Require(!countdown.IsRunning && Animation(pet) == "celebrate" && LookIndex(pet) == -1,
-                "A countdown celebration must take priority over a glance.");
+                "A countdown celebration must take priority over a heads-up or glance.");
             AdvanceCelebration(pet);
             Call(controller, "OnTimerTick", null, EventArgs.Empty);
             Require(Animation(pet) == "idle", "A finished countdown replayed its celebration.");

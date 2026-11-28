@@ -8,6 +8,7 @@ namespace StopwatchOverlay.Desktop.Views;
 
 public partial class ControllerWindow
 {
+    private static readonly TimeSpan CountdownHeadsUpThreshold = TimeSpan.FromSeconds(10);
     private DesktopPetWindow? _desktopPet;
 
     internal void ToggleDesktopPet() => SetDesktopPetVisible(_desktopPet == null);
