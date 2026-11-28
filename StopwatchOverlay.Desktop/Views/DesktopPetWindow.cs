@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
@@ -22,21 +23,37 @@ internal sealed partial class DesktopPetWindow : Window
     private const string Working = "working";
     private const string Greet = "greet";
     private const string Celebration = "celebrate";
+    private const uint Moving = 0x0216;
+    private const uint EnterSizeMove = 0x0231;
+    private const uint ExitSizeMove = 0x0232;
+    private const uint DpiChanged = 0x02E0;
     private static readonly Size DisplaySize = new(96, 96);
     private static readonly Uri AssetRoot = new("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/");
     private static readonly JsonSerializerOptions ManifestOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
-        Dictionary<string, string>? EventReactions = null);
+        Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
+        int[]? DragAnchor = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MovingRectangle
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     private readonly Image _sprite = new() { IsHitTestVisible = false };
     private readonly Bitmap _atlas;
     private readonly Dictionary<string, SpriteAnimation> _animations;
     private readonly Dictionary<string, string> _eventReactions;
+    private readonly string? _dragAnimation;
+    private readonly Point? _dragGrip;
     private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
     private readonly DispatcherTimer _frameTimer = new();
     private readonly DispatcherTimer _positionTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -46,10 +63,14 @@ internal sealed partial class DesktopPetWindow : Window
     private int _queuedCelebrations;
     private PixelPoint? _savedPosition;
     private PixelPoint? _pendingDrop;
+    private PixelPoint? _nativeDragOrigin;
     private Point _pressPoint;
     private PointerPressedEventArgs? _dragPress;
     private bool _dragMoved;
+    private bool _pinNativeDrag;
     private bool _placing;
+
+    private string RestingLoop => _nativeDragOrigin.HasValue ? _dragAnimation ?? _restingAnimation : _restingAnimation;
 
     internal event Action<DesktopPetPosition>? PositionDropped;
 
@@ -62,6 +83,19 @@ internal sealed partial class DesktopPetWindow : Window
         _atlas = new Bitmap(sprites);
         _animations = pack.Animations;
         _eventReactions = pack.EventReactions ?? [];
+        if (!string.IsNullOrEmpty(pack.DragAnimation)
+            && _animations.TryGetValue(pack.DragAnimation, out var dragClip) && dragClip.Loop)
+        {
+            _dragAnimation = pack.DragAnimation;
+            if (pack.DragAnchor is [var gripX, var gripY] && pack.FrameSize is [var frameWidth, var frameHeight]
+                && gripX >= 0 && gripX < frameWidth && gripY >= 0 && gripY < frameHeight)
+            {
+                var scale = Math.Min(DisplaySize.Width / frameWidth, DisplaySize.Height / frameHeight);
+                _dragGrip = new Point(
+                    (DisplaySize.Width - frameWidth * scale) / 2 + gripX * scale,
+                    (DisplaySize.Height - frameHeight * scale) / 2 + gripY * scale);
+            }
+        }
         foreach (var animation in _animations.Values)
         {
             foreach (var frame in animation.Frames)
@@ -94,6 +128,7 @@ internal sealed partial class DesktopPetWindow : Window
         {
             if (!_dragMoved || _placing) return;
             _pendingDrop = Position;
+            if (_nativeDragOrigin.HasValue) return;
             _positionTimer.Stop();
             _positionTimer.Start();
         };
@@ -108,7 +143,8 @@ internal sealed partial class DesktopPetWindow : Window
         };
         Closing += (_, _) =>
         {
-            if (_positionTimer.IsEnabled) RememberDraggedPosition();
+            if (OperatingSystem.IsWindows()) Win32Properties.RemoveWndProcHookCallback(this, OnNativeDragMessage);
+            if (_pendingDrop.HasValue) RememberDraggedPosition();
         };
         Closed += (_, _) =>
         {
@@ -119,6 +155,7 @@ internal sealed partial class DesktopPetWindow : Window
             _sprite.Source = null;
             _atlas.Dispose();
         };
+        if (OperatingSystem.IsWindows()) Win32Properties.AddWndProcHookCallback(this, OnNativeDragMessage);
         PresentFrame();
         RestorePosition();
     }
@@ -140,7 +177,7 @@ internal sealed partial class DesktopPetWindow : Window
         string next = working ? Working : Idle;
         if (_restingAnimation == next) return;
         _restingAnimation = next;
-        if (_animations[_animationName].Loop) Play(next);
+        if (_animations[_animationName].Loop && _animationName != RestingLoop) Play(RestingLoop);
     }
 
     internal void Celebrate()
@@ -172,7 +209,7 @@ internal sealed partial class DesktopPetWindow : Window
             _queuedCelebrations--;
             Play(Celebration);
         }
-        else Play(_restingAnimation);
+        else Play(RestingLoop);
     }
 
     private void Play(string animation)
@@ -203,6 +240,7 @@ internal sealed partial class DesktopPetWindow : Window
         UpdateGlance(null);
         if (_positionTimer.IsEnabled) RememberDraggedPosition();
         _dragMoved = false;
+        _pinNativeDrag = false;
         _dragPress = e;
         _pressPoint = e.GetPosition(this);
         e.Pointer.Capture(this);
@@ -216,16 +254,69 @@ internal sealed partial class DesktopPetWindow : Window
         var delta = e.GetPosition(this) - _pressPoint;
         if (delta.X * delta.X + delta.Y * delta.Y < 36) return;
         _dragPress = null;
-        _dragMoved = true;
+        // Win32 reports its move lifetime through the window hook. X11 uses position changes.
+        bool nativeWindowsDrag = OperatingSystem.IsWindows();
+        _dragMoved = !nativeWindowsDrag;
+        _pinNativeDrag = nativeWindowsDrag && e.Pointer.Type == PointerType.Mouse && _dragGrip.HasValue;
         e.Pointer.Capture(null);
         BeginMoveDrag(press);
-        // Win32 returns when the native move ends. X11 reports moves asynchronously.
-        if (OperatingSystem.IsWindows())
-        {
-            _dragMoved = false;
-            RememberDraggedPosition();
-        }
         e.Handled = true;
+    }
+
+    private nint OnNativeDragMessage(nint window, uint message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == EnterSizeMove && !_nativeDragOrigin.HasValue)
+        {
+            _nativeDragOrigin = Position;
+            _dragMoved = true;
+            AlignDragWindow();
+            if (_dragAnimation is { } held && _animationName != Celebration) Play(held);
+        }
+        else if (message == Moving && lParam != 0 && ReadDragTarget() is { } target)
+        {
+            var rectangle = Marshal.PtrToStructure<MovingRectangle>(lParam);
+            rectangle.Right += target.X - rectangle.Left;
+            rectangle.Bottom += target.Y - rectangle.Top;
+            rectangle.Left = target.X;
+            rectangle.Top = target.Y;
+            Marshal.StructureToPtr(rectangle, lParam, false);
+            handled = true;
+            return 1;
+        }
+        else if (message == DpiChanged && _pinNativeDrag && _nativeDragOrigin.HasValue && !_placing)
+        {
+            Dispatcher.UIThread.Post(AlignDragWindow, DispatcherPriority.Input);
+        }
+        else if (message == ExitSizeMove && _nativeDragOrigin is { } origin)
+        {
+            _nativeDragOrigin = null;
+            _dragMoved = false;
+            _pinNativeDrag = false;
+            var drop = Position;
+            _pendingDrop = drop == origin ? null : drop;
+            RememberDraggedPosition();
+            if (Position != origin) PlayEventReaction("pet.dropped");
+            if (_animationName == _dragAnimation) Play(_restingAnimation);
+        }
+        return 0;
+    }
+
+    private void AlignDragWindow()
+    {
+        if (ReadDragTarget() is { } target) Place(target);
+    }
+
+    private PixelPoint? ReadDragTarget() =>
+        IsVisible && _pinNativeDrag && _nativeDragOrigin.HasValue && GetCursorPos(out var cursor)
+            ? PositionAtDragGrip(new PixelPoint(cursor.X, cursor.Y))
+            : null;
+
+    private PixelPoint? PositionAtDragGrip(PixelPoint cursor)
+    {
+        if (_dragGrip is not { } grip) return null;
+        var onScreen = this.PointToScreen(grip);
+        var position = Position;
+        return new PixelPoint(position.X + cursor.X - onScreen.X, position.Y + cursor.Y - onScreen.Y);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -246,9 +337,12 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void OnScreensChanged(object? sender, EventArgs e)
     {
+        _nativeDragOrigin = null;
+        _pinNativeDrag = false;
         _dragMoved = false;
         RememberDraggedPosition(preserveRequestedPosition: true);
         RestorePosition();
+        if (_animationName == _dragAnimation) Play(_restingAnimation);
     }
 
     private void RestorePosition()

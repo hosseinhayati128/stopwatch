@@ -195,91 +195,139 @@
           "duration_ms": 130
         }
       ]
+    },
+    "held": {
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 640,
+          "duration_ms": 120
+        },
+        {
+          "x": 128,
+          "y": 640,
+          "duration_ms": 290
+        },
+        {
+          "x": 256,
+          "y": 640,
+          "duration_ms": 4200
+        }
+      ]
+    },
+    "land": {
+      "loop": false,
+      "frames": [
+        {
+          "x": 0,
+          "y": 768,
+          "duration_ms": 60
+        },
+        {
+          "x": 128,
+          "y": 768,
+          "duration_ms": 100
+        },
+        {
+          "x": 256,
+          "y": 768,
+          "duration_ms": 80
+        },
+        {
+          "x": 384,
+          "y": 768,
+          "duration_ms": 110
+        }
+      ]
     }
   },
   "look_directions": [
     {
       "degrees": 0.0,
       "x": 0,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 22.5,
       "x": 128,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 45.0,
       "x": 256,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 67.5,
       "x": 384,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 90.0,
       "x": 512,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 112.5,
       "x": 640,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 135.0,
       "x": 768,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 157.5,
       "x": 896,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 180.0,
       "x": 1024,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 202.5,
       "x": 1152,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 225.0,
       "x": 1280,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 247.5,
       "x": 1408,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 270.0,
       "x": 1536,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 292.5,
       "x": 1664,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 315.0,
       "x": 1792,
-      "y": 640
+      "y": 896
     },
     {
       "degrees": 337.5,
       "x": 1920,
-      "y": 640
+      "y": 896
     }
   ],
   "event_reactions": {
-    "countdown.near_end": "heads_up"
-  }
+    "countdown.near_end": "heads_up",
+    "pet.dropped": "land"
+  },
+  "drag_animation": "held",
+  "drag_anchor": [90, 21]
 }

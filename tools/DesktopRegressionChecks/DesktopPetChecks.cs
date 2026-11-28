@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -47,6 +48,9 @@ internal static class DesktopPetChecks
             Call(pet, "OnScreensChanged", null, EventArgs.Empty);
             Require(pet.Position == drop && settings.DesktopPetPosition == new DesktopPetPosition(drop.X, drop.Y),
                 "Changing the display layout discarded the most recent drop.");
+
+            if (OperatingSystem.IsWindows())
+                drop = VerifyNativeDrag(pet, settings);
 
             VerifyGlances(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
@@ -169,6 +173,59 @@ internal static class DesktopPetChecks
     private static Window Pet(ControllerWindow controller) => (Window)GetField(controller, "_desktopPet")!;
     private static string Animation(Window pet) => (string)GetField(pet, "_animationName")!;
     private static int LookIndex(Window pet) => (int)GetField(pet, "_lookIndex")!;
+
+    private static PixelPoint VerifyNativeDrag(Window pet, AppSettings settings)
+    {
+        const uint enterSizeMove = 0x0231;
+        const uint exitSizeMove = 0x0232;
+        var handle = pet.TryGetPlatformHandle()!.Handle;
+        var origin = pet.Position;
+        var before = settings.DesktopPetPosition;
+        var drop = new PixelPoint(origin.X + 30, origin.Y + 20);
+        var grip = new Point(90 * pet.ClientSize.Width / 128, 21 * pet.ClientSize.Height / 128);
+        var gripOnScreen = pet.PointToScreen(grip);
+        var cursor = new PixelPoint(gripOnScreen.X + 30, gripOnScreen.Y + 20);
+
+        SendMessage(handle, enterSizeMove, 0, 0);
+        Require(Animation(pet) == "held" && LookIndex(pet) == -1,
+            "Starting a native drag must lift Luffy into the held pose.");
+        var pinned = Call(pet, "PositionAtDragGrip", cursor);
+        Require(Equals(pinned, drop), "The drag position must put the vest grip at the cursor.");
+        pet.Position = (PixelPoint)pinned!;
+        Call(pet, "AdvanceFrame");
+        Require(pet.PointToScreen(grip) == cursor, "The Hoy wave must keep the vest grip under the cursor.");
+        ClockOverlayChecks.Pump(260);
+        Require(Animation(pet) == "held" && settings.DesktopPetPosition == before,
+            "Pausing in a native move must hold the pose and wait to save the drop.");
+        Call(pet, "SetWorking", true);
+        Require(Animation(pet) == "held", "A timer changing state must not interrupt the held pose.");
+        SendMessage(handle, exitSizeMove, 0, 0);
+        Require(Animation(pet) == "land" && pet.Position == drop
+            && settings.DesktopPetPosition == new DesktopPetPosition(drop.X, drop.Y),
+            "Releasing after a move must save the final position and play the landing there.");
+        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
+        Require(Animation(pet) == "working", "The landing must return to the latest timer state.");
+        Call(pet, "SetWorking", false);
+
+        SendMessage(handle, enterSizeMove, 0, 0);
+        pet.Position = origin;
+        pet.Position = drop;
+        SendMessage(handle, exitSizeMove, 0, 0);
+        Require(Animation(pet) == "idle" && pet.Position == drop,
+            "A move that ends at its original position must return to idle without a landing.");
+
+        SendMessage(handle, enterSizeMove, 0, 0);
+        Call(pet, "Celebrate");
+        pet.Position = origin;
+        SendMessage(handle, exitSizeMove, 0, 0);
+        Require(Animation(pet) == "celebrate" && pet.Position == origin,
+            "Dropping Luffy must leave a celebration playing when a timer finishes during the move.");
+        AdvanceCelebration(pet);
+        return origin;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
 
     private static Point CursorDirection(Window pet, double degrees)
     {
