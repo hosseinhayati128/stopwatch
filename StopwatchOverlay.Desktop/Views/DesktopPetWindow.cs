@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
@@ -15,7 +16,7 @@ using StopwatchOverlay.Platform;
 
 namespace StopwatchOverlay.Desktop.Views;
 
-internal sealed class DesktopPetWindow : Window
+internal sealed partial class DesktopPetWindow : Window
 {
     private const string Idle = "idle";
     private const string Working = "working";
@@ -25,9 +26,11 @@ internal sealed class DesktopPetWindow : Window
     private static readonly Uri AssetRoot = new("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/");
     private static readonly JsonSerializerOptions ManifestOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    private sealed record SpritePack(string SpriteSheet, int[] FrameSize, Dictionary<string, SpriteAnimation> Animations);
+    private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
+        Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
+    private sealed record LookFrame(int X, int Y);
 
     private readonly Image _sprite = new() { IsHitTestVisible = false };
     private readonly Bitmap _atlas;
@@ -60,13 +63,10 @@ internal sealed class DesktopPetWindow : Window
         {
             foreach (var frame in animation.Frames)
             {
-                _frameImages[frame] = new CroppedBitmap
-                {
-                    Source = _atlas,
-                    SourceRect = new PixelRect(frame.X, frame.Y, pack.FrameSize[0], pack.FrameSize[1])
-                };
+                _frameImages[frame] = CropFrame(frame.X, frame.Y, pack.FrameSize);
             }
         }
+        _lookFrames = pack.LookDirections?.Select(frame => CropFrame(frame.X, frame.Y, pack.FrameSize)).ToArray() ?? [];
 
         Title = "Luffy";
         Width = DisplaySize.Width;
@@ -85,6 +85,7 @@ internal sealed class DesktopPetWindow : Window
 
         if (savedPosition != null) _savedPosition = new PixelPoint(savedPosition.X, savedPosition.Y);
         _frameTimer.Tick += (_, _) => AdvanceFrame();
+        _lookTimer.Tick += (_, _) => SampleCursor();
         _positionTimer.Tick += (_, _) => RememberDraggedPosition();
         PositionChanged += (_, _) =>
         {
@@ -100,6 +101,7 @@ internal sealed class DesktopPetWindow : Window
             if (TryGetPlatformHandle()?.Handle is { } handle)
                 PlatformServices.WindowOverlay.SetNoActivateToolWindow(handle);
             _frameTimer.Start();
+            RefreshLookTimer();
         };
         Closing += (_, _) =>
         {
@@ -109,6 +111,7 @@ internal sealed class DesktopPetWindow : Window
         {
             Screens.Changed -= OnScreensChanged;
             _frameTimer.Stop();
+            _lookTimer.Stop();
             _positionTimer.Stop();
             _sprite.Source = null;
             _atlas.Dispose();
@@ -116,6 +119,12 @@ internal sealed class DesktopPetWindow : Window
         PresentFrame();
         RestorePosition();
     }
+
+    private CroppedBitmap CropFrame(int x, int y, int[] size) => new()
+    {
+        Source = _atlas,
+        SourceRect = new PixelRect(x, y, size[0], size[1])
+    };
 
     internal void SetCaptureAffinity(bool hideFromCapture)
     {
@@ -156,8 +165,10 @@ internal sealed class DesktopPetWindow : Window
     private void Play(string animation)
     {
         _animationName = animation;
+        if (animation != Idle) _lookIndex = -1;
         _frameIndex = 0;
         PresentFrame();
+        RefreshLookTimer();
         if (_frameTimer.IsEnabled)
         {
             _frameTimer.Stop();
@@ -168,7 +179,7 @@ internal sealed class DesktopPetWindow : Window
     private void PresentFrame()
     {
         var frame = _animations[_animationName].Frames[_frameIndex];
-        _sprite.Source = _frameImages[frame];
+        _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] : _frameImages[frame];
         _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
     }
 
@@ -176,6 +187,7 @@ internal sealed class DesktopPetWindow : Window
     {
         base.OnPointerPressed(e);
         if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
+        UpdateGlance(null);
         if (_positionTimer.IsEnabled) RememberDraggedPosition();
         _dragMoved = false;
         _dragPress = e;
