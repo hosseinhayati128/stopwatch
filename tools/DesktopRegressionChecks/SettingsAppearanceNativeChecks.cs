@@ -206,7 +206,7 @@ internal static class SettingsAppearanceNativeChecks
                 typeof(SettingsWindow).GetMethod("UpdatePreviewSafely",Hidden)!.Invoke(window,null);ClockOverlayChecks.Pump(40);
                 Require(window.Content is LayoutTransformControl,"Theme replacement lost page scale.");
                 Require((Page("Content",window) is StopwatchFrameSurface)==(theme==AppThemeCatalog.Nika),$"Theme {theme} retained {Page("Content",window)?.GetType().Name} instead of its shell.");
-                Require(window.FindControl<ComboBox>("ThemeCombo")!.IsEffectivelyVisible,"Theme switch detached the Appearance controls.");
+                Require(window.FindControl<Button>("BrowseThemes")!.IsEffectivelyVisible,"Theme switch detached the Appearance controls.");
                 if(theme!=AppThemeCatalog.Nika)
                 {
                     Require(window.FindControl<Button>("AddBackgroundButton")!.Margin==new Thickness(8,0,0,0),"Theme switch lost the original button layout.");
@@ -216,6 +216,36 @@ internal static class SettingsAppearanceNativeChecks
         }
         finally{window.Close();Page("Shutdown");}
     }
+    internal static void ApplicationThemes()
+    {
+        var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika };
+        var window = Open(settings);
+        try
+        {
+            var browse = window.FindControl<Button>("BrowseThemes")!;
+            var originalOverlay = settings.OverlayTheme;
+            ApplicationThemePicker? Gallery() => window.GetVisualDescendants().OfType<ApplicationThemePicker>().SingleOrDefault();
+            Require(browse.IsEffectivelyVisible && Gallery() == null, "Appearance opened with the theme gallery expanded.");
+            browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ClockOverlayChecks.Pump(60);
+            foreach (string theme in AppThemeCatalog.All)
+            {
+                var list = Gallery()!.FindControl<ListBox>("Themes")!;
+                Require(list.ItemCount == AppThemeCatalog.All.Count, "Incomplete theme gallery.");
+                list.SelectedIndex = Array.IndexOf(AppThemeCatalog.All.ToArray(), theme);
+                Theme(theme);
+                typeof(SettingsWindow).GetMethod("UpdatePreviewSafely", Hidden)!.Invoke(window, null);
+                ClockOverlayChecks.Pump(60);
+                Require(settings.ThemeMode == theme && settings.OverlayTheme == originalOverlay &&
+                    Equals(((ListBoxItem)Gallery()!.FindControl<ListBox>("Themes")!.SelectedItem!).Tag, theme),
+                    "Theme selection did not survive the Settings layout change.");
+            }
+            Gallery()!.FindControl<Button>("Back")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(Gallery() == null && browse.IsEffectivelyVisible, "Back did not restore the compact theme row.");
+        }
+        finally { window.Close(); Page("Shutdown"); }
+    }
+
     internal static void ControllerMaps()
     {
         var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika, NikaBackground = "lagoon-cartography" };

@@ -161,6 +161,7 @@ if(args.Contains("--settings-typography-regressions")||args.Contains("--settings
     Check("Appearance native page scale and background application",SettingsAppearanceNativeChecks.Presentation);
     Check("Appearance cached backgrounds and theme restoration",SettingsAppearanceNativeChecks.BackgroundsAndRestoration);
     Check("Application background picker selection, import, removal and return",SettingsAppearanceNativeChecks.BackgroundPicker);
+    Check("Application theme gallery visibility and theme changes",SettingsAppearanceNativeChecks.ApplicationThemes);
     Check("Controller map gallery selection and return",SettingsAppearanceNativeChecks.ControllerMaps);
     Check("Sidebar artwork gallery selection and opacity",SettingsAppearanceNativeChecks.SidebarArtwork);
     Check("Application background strength input, limits and availability",SettingsAppearanceNativeChecks.BackgroundStrength);

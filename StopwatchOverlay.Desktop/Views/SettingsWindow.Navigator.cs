@@ -48,8 +48,11 @@ public partial class SettingsWindow
     private void UpdateNavigatorSettingsTheme()
     {
         bool nika=AppThemeCatalog.Normalize(_settings.ThemeMode)==AppThemeCatalog.Nika;
+        bool reopenThemes = _appearanceGallery is ApplicationThemePicker && nika != (_navigatorSettingsBody != null);
+        if (reopenThemes) CloseAppearanceGallery();
         if(nika&&_navigatorSettingsBody==null)BuildNavigatorSettings();
         else if(!nika&&_navigatorSettingsBody!=null)RestoreLegacySettings();
+        if (reopenThemes) OpenApplicationThemePicker();
         if (nika != _usesStyleGalleries) LoadStopwatchAppearance();
     }
 

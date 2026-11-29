@@ -79,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ThemeCombo,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
+        foreach(var control in new Control[]{ApplicationThemeRow,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -98,7 +98,7 @@ public partial class SettingsWindow
         var artworkRow = AppearanceBrowseRow(NikaArtworkCombo, "Browse artwork…", "BrowseSidebarArtwork", OpenSidebarArtworkPicker);
         _appearanceBackgroundWarning=SettingsLabel("",11,Brush.Parse("#AD3434"));
         _appearanceAppFields=new StackPanel{Spacing=12,Children={
-            AppearanceCard("APPLICATION",AppearanceField("Theme",ThemeCombo),SettingsLabel("Sets the look of the controller and app pages.",11)),
+            AppearanceCard("APPLICATION",AppearanceField("Application theme",ApplicationThemeRow),SettingsLabel("Sets the look of the controller and app pages.",11)),
             AppearanceCard("DESKTOP PET",AppearanceSlider("Luffy size",DesktopPetSizeSlider,"%")),
             AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Controller map",mapRow),AppearanceField("Typography",NikaTypographyPicker),AppearanceField("Sidebar artwork",artworkRow)),
             AppearanceCard("SIZE & BACKGROUND",AppearanceNumberField(SettingsLabel("Page scale",12,SettingsInk),PageScaleStepper,UiScaleSlider,PageScaleError),SettingsLabel("Applied when you finish adjusting. Floating clock text has its own size.",11),AppearanceField("Application background",backgroundRow),AppearanceBackgroundStrength(),_appearanceBackgroundWarning)}};
@@ -167,6 +167,18 @@ public partial class SettingsWindow
         picker.Back.Focus();
     }
 
+    private void BrowseThemes_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => OpenApplicationThemePicker();
+
+    private void OpenApplicationThemePicker()
+    {
+        if (_appearanceGallery != null || CurrentCategory != "Appearance") return;
+        var picker = new ApplicationThemePicker();
+        picker.BindSelection(ThemeCombo);
+        picker.BackRequested += () => CloseAppearanceGallery(restoreFocus: true);
+        ShowAppearanceGallery(picker, BrowseThemes);
+        picker.Back.Focus();
+    }
+
     private void OpenControllerMapPicker(Button launcher)
     {
         if (_appearancePage == null || _appearanceGallery != null) return;
@@ -181,7 +193,14 @@ public partial class SettingsWindow
     {
         _appearanceGallery = gallery;
         _galleryLauncher = launcher;
-        foreach (var child in _appearancePage!.Children) child.IsVisible = false;
+        if (_appearancePage == null)
+        {
+            Grid.SetColumn(gallery, Grid.GetColumn(SettingsScrollViewer));
+            SettingsScrollViewer.IsVisible = false;
+            SettingsColumns.Children.Add(gallery);
+            return;
+        }
+        foreach (var child in _appearancePage.Children) child.IsVisible = false;
         Grid.SetRowSpan(gallery, _appearancePage.RowDefinitions.Count);
         _appearancePage.Children.Add(gallery);
     }
@@ -189,10 +208,11 @@ public partial class SettingsWindow
     private void CloseAppearanceGallery(bool restoreFocus = false)
     {
         if (_appearanceGallery == null) return;
-        _appearancePage!.Children.Remove(_appearanceGallery);
+        if (_appearanceGallery.Parent is Panel host) host.Children.Remove(_appearanceGallery);
         (_appearanceGallery as IDisposable)?.Dispose();
         _appearanceGallery = null;
-        foreach (var child in _appearancePage.Children) child.IsVisible = true;
+        if (_appearancePage == null) SettingsScrollViewer.IsVisible = true;
+        else foreach (var child in _appearancePage.Children) child.IsVisible = true;
         if (restoreFocus)
         {
             RefreshAppearancePreview();

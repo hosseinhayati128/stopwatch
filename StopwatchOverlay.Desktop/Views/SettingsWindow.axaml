@@ -401,7 +401,11 @@
                         <Border Classes="settingsCard">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Application theme" Classes="sectionHeader"/>
-                                <ComboBox x:Name="ThemeCombo" HorizontalAlignment="Stretch"/>
+                                <ComboBox x:Name="ThemeCombo" IsVisible="False"/>
+                                <Grid x:Name="ApplicationThemeRow" ColumnDefinitions="*,8,Auto">
+                                    <TextBlock Text="{Binding SelectedItem, ElementName=ThemeCombo}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    <Button x:Name="BrowseThemes" Grid.Column="2" Content="Browse themes…" Padding="10,5" Click="BrowseThemes_Click"/>
+                                </Grid>
                                 <StackPanel x:Name="NikaOptionsPanel" Spacing="8" IsVisible="False">
                                     <TextBlock Text="Nika's Chronicle" Classes="sectionHeader"/>
                                     <TextBlock Text="Background" Classes="subheading"/>
