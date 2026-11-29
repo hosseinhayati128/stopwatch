@@ -144,9 +144,10 @@ public partial class SettingsWindow : Window
             LoadNikaChoice(NikaBackgroundCombo, NikaThemeCatalog.Backgrounds, NikaThemeCatalog.NormalizeBackground(_settings.NikaBackground));
             LoadNikaChoice(NikaTypographyCombo, NikaThemeCatalog.Typography, NikaThemeCatalog.NormalizeTypography(_settings.NikaTypography));
             ControllerStylePicker.SelectedIndex = _settings.NikaControllerPixel ? 1 : 0;
-            LoadNikaChoice(ControllerDigitsCombo, NikaThemeCatalog.LargeClockDigits, NikaThemeCatalog.NormalizeLargeClockDigits(_settings.ControllerLargeClockDigits));
+            string faceId = NikaThemeCatalog.NormalizeLargeClockDigits(_settings.ControllerLargeClockDigits);
+            ControllerDigitsPicker.SelectedItem = NikaThemeCatalog.LargeClockDigits.First(face => face.Id == faceId);
             ControllerDigitsField.IsVisible = _settings.NikaControllerPixel;
-            ControllerStylePicker.PixelTime.SelectLargeFace(_settings.ControllerLargeClockDigits);
+            ControllerStylePicker.PixelTime.SelectLargeFace(faceId);
             LoadNikaChoice(NikaArtworkCombo, NikaThemeCatalog.Artworks, NikaThemeCatalog.NormalizeArtwork(_settings.NikaSidebarArtwork));
             OverlayThemeCombo.ItemsSource = OverlayThemeCatalog.All;
             OverlayThemeCombo.SelectedItem = OverlayThemeCatalog.Normalize(_settings.OverlayTheme);
@@ -260,7 +261,7 @@ public partial class SettingsWindow : Window
         NikaBackgroundCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         NikaTypographyCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         ControllerStylePicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
-        ControllerDigitsCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
+        ControllerDigitsPicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
         NikaArtworkCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         OverlayThemeCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.OverlayTheme);
         ScreenCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.OverlayScreen);
@@ -487,7 +488,7 @@ public partial class SettingsWindow : Window
             {
                 _settings.NikaControllerPixel = ControllerStylePicker.SelectedIndex == 1;
                 ControllerDigitsField.IsVisible = _settings.NikaControllerPixel;
-                _settings.ControllerLargeClockDigits = NikaThemeCatalog.NormalizeLargeClockDigits((ControllerDigitsCombo.SelectedItem as NikaThemeOption)?.Id);
+                _settings.ControllerLargeClockDigits = NikaThemeCatalog.NormalizeLargeClockDigits((ControllerDigitsPicker.SelectedItem as NikaThemeOption)?.Id);
                 ControllerStylePicker.PixelTime.SelectLargeFace(_settings.ControllerLargeClockDigits);
             }
 

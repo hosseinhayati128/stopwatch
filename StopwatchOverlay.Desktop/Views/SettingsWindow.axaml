@@ -413,8 +413,8 @@
                                         <controls:ActiveTimerStylePicker x:Name="ControllerStylePicker"/>
                                     </StackPanel>
                                     <StackPanel x:Name="ControllerDigitsField" Spacing="5" IsVisible="False">
-                                        <TextBlock Text="Large Pixel Navy digits" FontSize="12" Foreground="#132F40"/>
-                                        <ComboBox x:Name="ControllerDigitsCombo" HorizontalAlignment="Stretch" AutomationProperties.Name="Large Pixel Navy digits"/>
+                                        <TextBlock Text="Large Pixel Navy digits" FontFamily="{Binding FontFamily, ElementName=ControllerDigitsPicker}" FontSize="14" FontWeight="SemiBold" Foreground="#132F40"/>
+                                        <controls:ControllerDigitFacePicker x:Name="ControllerDigitsPicker"/>
                                     </StackPanel>
                                     <TextBlock Text="Sidebar artwork" Classes="subheading"/>
                                     <ComboBox x:Name="NikaArtworkCombo" HorizontalAlignment="Stretch"/>

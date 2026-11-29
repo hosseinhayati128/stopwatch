@@ -68,7 +68,7 @@ internal static class ControllerActiveTimerChecks
                     ControllerSizingChecks.Capture(window, $"{(pixel ? "pixel" : "classic")}-running-{scale}", Output);
                     if (pixel)
                     {
-                        var digits = editor.FindControl<ComboBox>("ControllerDigitsCombo")!;
+                        var digits = editor.FindControl<ControllerDigitFacePicker>("ControllerDigitsPicker")!;
                         Require(editor.FindControl<StackPanel>("ControllerDigitsField")!.IsVisible && digits.ItemCount == 6 &&
                             digits.SelectedItem is NikaThemeOption { Id: "ticket-press" } &&
                             NikaThemeCatalog.NormalizeLargeClockDigits("missing-face") == NikaThemeCatalog.DefaultLargeClockDigits,
