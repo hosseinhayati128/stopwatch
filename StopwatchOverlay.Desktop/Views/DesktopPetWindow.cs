@@ -36,7 +36,7 @@ internal sealed partial class DesktopPetWindow : Window
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
         int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0,
-        int PlaceAfterStillMs = 0);
+        int PlaceAfterStillMs = 0, string[]? Greetings = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -54,6 +54,8 @@ internal sealed partial class DesktopPetWindow : Window
     private readonly Bitmap _atlas;
     private readonly Dictionary<string, SpriteAnimation> _animations;
     private readonly Dictionary<string, string> _eventReactions;
+    private readonly string[] _greetings;
+    private int _nextGreeting;
     private readonly string? _dragAnimation;
     private readonly Point? _relativeDragGrip;
     private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
@@ -96,6 +98,9 @@ internal sealed partial class DesktopPetWindow : Window
         using var sprites = AssetLoader.Open(new Uri(AssetRoot, pack.SpriteSheet));
         _atlas = new Bitmap(sprites);
         _animations = pack.Animations;
+        _greetings = pack.Greetings is { Length: > 0 } greetings && greetings.All(name =>
+            !string.IsNullOrWhiteSpace(name) && _animations.TryGetValue(name, out var clip)
+            && !clip.Loop && clip.Frames.Length > 0) ? greetings : [Greet];
         _eventReactions = pack.EventReactions ?? [];
         if (pack.PlaceAfterStillMs > 0 && _eventReactions.TryGetValue("pet.placed", out var placed)
             && placed != null && _animations.TryGetValue(placed, out var placeClip) && !placeClip.Loop)
@@ -425,7 +430,11 @@ internal sealed partial class DesktopPetWindow : Window
         if (_dragPress?.Pointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left) return;
         _dragPress = null;
         e.Pointer.Capture(null);
-        if (_animationName != Celebration) Play(Greet);
+        if (_animationName != Celebration)
+        {
+            Play(_greetings[_nextGreeting]);
+            _nextGreeting = (_nextGreeting + 1) % _greetings.Length;
+        }
         e.Handled = true;
     }
 
