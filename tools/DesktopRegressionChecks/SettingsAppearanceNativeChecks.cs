@@ -246,6 +246,36 @@ internal static class SettingsAppearanceNativeChecks
         finally { window.Close(); }
     }
 
+    internal static void SidebarArtwork()
+    {
+        var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika, NikaSidebarArtwork = "kozuki-crane" };
+        var window = Open(settings);
+        try
+        {
+            var browse = Find<Button>(window, "BrowseSidebarArtwork");
+            browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ClockOverlayChecks.Pump(60);
+            var list = Find<ListBox>(window, "Artworks");
+            var choices = NikaThemeCatalog.Artworks;
+            Require(list.ItemCount == choices.Count && choices[list.SelectedIndex].Id == "kozuki-crane",
+                "Opening the gallery lost the saved sidebar artwork.");
+            for (int i = 0; i < list.ItemCount; i++)
+            {
+                list.SelectedIndex = i;
+                var tile = (ListBoxItem)list.Items[i]!;
+                var crop = (Canvas)((Viewbox)tile.Content!).Child!;
+                var mural = crop.Children.OfType<NikaArtwork>().Single(x => x.Part == "Mural");
+                Require(settings.NikaSidebarArtwork == choices[i].Id && mural.Choice == choices[i].Id
+                    && mural.Opacity == (choices[i].Id == "sun-warrior" ? .56 : .50),
+                    "Sidebar artwork or opacity differs from its tile.");
+            }
+            var gallery = window.GetVisualDescendants().OfType<SidebarArtworkPicker>().Single();
+            gallery.FindControl<Button>("Back")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(browse.IsEffectivelyVisible, "Back did not restore the Appearance page.");
+        }
+        finally { window.Close(); }
+    }
+
     internal static void BackgroundPicker()
     {
         var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika };

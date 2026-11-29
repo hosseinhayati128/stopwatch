@@ -29,6 +29,7 @@ public sealed class NikaArtwork : Control
     private static readonly Dictionary<string, Bitmap> Images = new();
     public string Part { get => GetValue(PartProperty); set => SetValue(PartProperty, value); }
     public string Choice { get => GetValue(ChoiceProperty); set => SetValue(ChoiceProperty, value); }
+    internal static double MuralOpacity(string choice) => choice == "sun-warrior" ? .56 : .50;
     static NikaArtwork() => AffectsRender<NikaArtwork>(PartProperty, ChoiceProperty);
     public NikaArtwork() { IsHitTestVisible = false; Focusable = false; }
 

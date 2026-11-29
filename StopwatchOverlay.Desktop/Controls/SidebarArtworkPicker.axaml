@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="StopwatchOverlay.Desktop.Controls.SidebarArtworkPicker">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <Border Name="GalleryCard" Padding="12,9" VerticalAlignment="Top" Background="#F1DDB5"
+                BorderBrush="#C7AB79" BorderThickness="1" CornerRadius="7">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Sidebar artwork" FontSize="21" FontWeight="SemiBold" Foreground="#132F40" VerticalAlignment="Center"/>
+                    <Button Name="Back" Grid.Column="1" Content="Back to Appearance" FontSize="12" Padding="8,3"
+                            Background="#F8E9CB" Foreground="#132F40" BorderBrush="#C7AB79" BorderThickness="1" CornerRadius="4"/>
+                </Grid>
+                <ListBox Name="Artworks" SelectionMode="AlwaysSelected" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="Sidebar artwork">
+                    <ListBox.Template>
+                        <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="3" Margin="-4,-3"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerTheme>
+                        <ControlTheme TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="4,3"/>
+                            <Setter Property="Foreground" Value="#132F40"/>
+                            <Setter Property="Background" Value="#F8E9CB"/>
+                            <Setter Property="BorderBrush" Value="#C7AB79"/>
+                            <Setter Property="Template">
+                                <ControlTemplate>
+                                    <Border Name="Surface" Padding="1" BorderThickness="1" CornerRadius="4" ClipToBounds="True"
+                                            BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <ContentPresenter Content="{TemplateBinding Content}"/>
+                                            <TextBlock Grid.Column="1" Text="{TemplateBinding Tag}" FontSize="14" FontWeight="SemiBold"
+                                                       Margin="9,0,3,0" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                                            <Border Name="Check" Grid.Column="2" IsVisible="False" Width="16" Height="16" Margin="0,0,6,0"
+                                                    CornerRadius="8" Background="#FFF6DF" VerticalAlignment="Center">
+                                                <Path Data="M1,5 L4,8 L10,2" Stroke="#132F40" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter>
+                            <Style Selector="^:selected">
+                                <Setter Property="Background" Value="#132F40"/><Setter Property="BorderBrush" Value="#132F40"/><Setter Property="Foreground" Value="#FFF6DF"/>
+                            </Style>
+                            <Style Selector="^:selected /template/ Border#Check"><Setter Property="IsVisible" Value="True"/></Style>
+                            <Style Selector="^:pointerover /template/ Border#Surface"><Setter Property="BorderBrush" Value="#AB772E"/></Style>
+                            <Style Selector="^:focus-visible /template/ Border#Surface"><Setter Property="BorderBrush" Value="#C88414"/></Style>
+                        </ControlTheme>
+                    </ListBox.ItemContainerTheme>
+                </ListBox>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

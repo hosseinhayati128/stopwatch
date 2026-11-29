@@ -90,7 +90,7 @@ public partial class ControllerWindow
         if (this.FindControl<NikaArtwork>("NikaMural") is { } mural)
         {
             mural.Choice = NikaThemeCatalog.NormalizeArtwork(_settings.NikaSidebarArtwork);
-            mural.Opacity = mural.Choice == "sun-warrior" ? .56 : .50;
+            mural.Opacity = NikaArtwork.MuralOpacity(mural.Choice);
         }
         var face = ControllerTypeface.Resolve(_settings.NikaTypography);
         Resources["NikaHeadingFont"] = face.Heading;
