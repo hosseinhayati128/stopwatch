@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -195,6 +197,7 @@ internal static class DesktopPetChecks
             Require(pet.Screens.All.Any(screen => screen.WorkingArea.Contains(pet.Position))
                 && settings.DesktopPetPosition == unavailable,
                 "An unavailable monitor must fall back to an on-screen position and keep the saved drop.");
+            VerifyHoverTools(controller, pet, todos, settings);
         }
         finally
         {
@@ -206,6 +209,137 @@ internal static class DesktopPetChecks
     private static Window Pet(ControllerWindow controller) => (Window)GetField(controller, "_desktopPet")!;
     private static string Animation(Window pet) => (string)GetField(pet, "_animationName")!;
     private static int LookIndex(Window pet) => (int)GetField(pet, "_lookIndex")!;
+
+    private static void VerifyHoverTools(ControllerWindow controller, Window pet, TodoOverlayWindow overlay,
+        AppSettings settings)
+    {
+        pet.RaiseEvent(new ContextRequestedEventArgs());
+        var menu = pet.ContextMenu!;
+        menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Hide timer and todo overlays"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        Require(!overlay.IsVisible, "Luffy must hide the todo overlay for this session.");
+
+        var area = pet.Screens.Primary!.WorkingArea;
+        Call(pet, "SetDisplaySize", 200);
+        pet.Position = new PixelPoint(area.X + 210, area.Y + 180);
+        ClockOverlayChecks.Pump(60);
+        var origin = pet.Position;
+        var surface = (Control)pet.Content!;
+        var popup = (Popup)GetField(pet, "_toolsPopup")!;
+        var panel = popup.Child!;
+        void Hover() => RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.Move);
+        void Click(string name)
+        {
+            var button = panel.FindControl<Button>(name)!;
+            var root = TopLevel.GetTopLevel(panel)!;
+            RunningClocksChecks.Pointer(root, button, RawPointerEventType.Move);
+            RunningClocksChecks.Pointer(root, button, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
+            RunningClocksChecks.Pointer(root, button, RawPointerEventType.LeftButtonUp);
+            ClockOverlayChecks.Pump(50);
+        }
+
+        Hover();
+        ClockOverlayChecks.Pump(400);
+        Require(popup.IsOpen && panel.PointToScreen(default).Y >= pet.PointToScreen(new Point(0, surface.Bounds.Height)).Y - 1,
+            "Hovering Luffy must reveal his strip below his feet.");
+        var root = TopLevel.GetTopLevel(panel)!;
+        RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.LeaveWindow);
+        RunningClocksChecks.Pointer(root, panel.FindControl<Button>("Time")!, RawPointerEventType.Move);
+        ClockOverlayChecks.Pump(550);
+        Require(popup.IsOpen, "The strip disappeared while crossing from the pet onto a button.");
+        Click("Time");
+        var timers = (TimerSessionManager)GetField(controller, "_timerManager")!;
+        var timer = timers.Active!;
+        Require(panel.FindControl<StackPanel>("TimerPane")!.IsVisible &&
+            !string.IsNullOrEmpty(panel.FindControl<TextBlock>("Clock")!.Text), "Clock button must reveal the local time.");
+        Click("Transport");
+        Require(timer.IsRunning, "The strip did not resume the selected timer.");
+        int laps = timer.LapTimes.Count;
+        Click("Lap");
+        Click("Transport");
+        Require(timer.LapTimes.Count == laps + 1 && !timer.IsRunning && pet.Position == origin,
+            "Lap and pause must operate the timer without moving Luffy.");
+
+        NoteEntryWindow? editor = null;
+        NotesViewerWindow? viewer = null;
+        using var watch = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            if (window is NoteEntryWindow entry) editor = entry;
+            if (window is NotesViewerWindow notes) viewer = notes;
+        });
+        Click("Compose");
+        Require(!popup.IsOpen && editor?.IsVisible == true, "Compose must open the todo editor.");
+        var todoEditor = editor!;
+        todoEditor.FindControl<TextBox>("NoteInputBox")!.Text = "From Luffy's hover panel";
+        todoEditor.FindControl<Button>("SaveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ClockOverlayChecks.Pump(150);
+        Require(!todoEditor.IsVisible && !overlay.IsVisible, "Saving from Luffy must leave the desktop todo overlay hidden.");
+
+        Hover();
+        ClockOverlayChecks.Pump(400);
+        Require(popup.IsOpen && panel.FindControl<Border>("Badge")!.IsVisible &&
+            panel.FindControl<TextBlock>("Count")!.Text == "1", "The badge must count pending todos after a save.");
+        if (Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } path)
+        {
+            ClockOverlayChecks.Pump(700);
+            CaptureHoverStrip(surface, panel, path);
+        }
+        Click("Todos");
+        var row = panel.FindControl<StackPanel>("TaskList")!.Children.OfType<HoldToCompleteCheckBox>().Single();
+        Require(AutomationProperties.GetName(row) == "From Luffy's hover panel" && !panel.FindControl<StackPanel>("TimerPane")!.IsVisible,
+            "Todos must show the saved task in the strip.");
+        var todoRoot = TopLevel.GetTopLevel(row)!;
+        RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.Move);
+        RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
+        Require(row.IsHolding, $"Pressing the todo must start a hold (hovered={row.IsPointerOver}, open={popup.IsOpen}, size={row.Bounds.Size}).");
+        var badge = panel.FindControl<Border>("Badge")!;
+        var wait = Stopwatch.StartNew();
+        while (badge.IsVisible && wait.Elapsed < TimeSpan.FromSeconds(3)) ClockOverlayChecks.Pump(40);
+        RunningClocksChecks.Pointer(todoRoot, panel, RawPointerEventType.LeftButtonUp);
+        bool saved = ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
+            .Single(e => e.Text == "From Luffy's hover panel").IsCompleted;
+        var count = panel.FindControl<TextBlock>("Count")!.Text;
+        Require(saved && !badge.IsVisible && Animation(pet) == "celebrate",
+            $"Holding a task must complete it (saved={saved}, count={count}, animation={Animation(pet)}, open={popup.IsOpen}).");
+        Click("Manage");
+        Require(viewer?.FindControl<RadioButton>("FilterTodosRadio")?.IsChecked == true &&
+            !overlay.IsVisible && !(bool)Call(controller, "IsTimerOverlayVisible", timer)!,
+            "Managing todos must open the filtered viewer and leave both floating overlays hidden.");
+        viewer!.Close();
+
+        var petPixels = PixelSize.FromSize(pet.ClientSize, pet.RenderScaling);
+        pet.Position = new PixelPoint(area.Right - petPixels.Width, area.Bottom - petPixels.Height);
+        ClockOverlayChecks.Pump(40);
+        Hover();
+        ClockOverlayChecks.Pump(400);
+        var corner = panel.PointToScreen(new Point(panel.Bounds.Width - 1, panel.Bounds.Height - 1));
+        Require(popup.IsOpen && area.Contains(panel.PointToScreen(default)) && area.Contains(corner) && corner.Y <= pet.Position.Y,
+            "The hover strip must fit above Luffy at the bottom-right corner.");
+        RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.LeaveWindow);
+        var timeButton = panel.FindControl<Button>("Time")!;
+        var buttonY = timeButton.PointToScreen(default).Y;
+        Click("Time");
+        Require(Math.Abs(timeButton.PointToScreen(default).Y - buttonY) <= 2,
+            "Opening timer details above Luffy must keep the buttons beside him.");
+        RunningClocksChecks.Pointer(TopLevel.GetTopLevel(panel)!, timeButton, RawPointerEventType.LeaveWindow);
+        ClockOverlayChecks.Pump(550);
+        Require(!popup.IsOpen, "Leaving Luffy and the strip must dismiss the panel.");
+    }
+
+    private static void CaptureHoverStrip(Control pet, Control panel, string path)
+    {
+        var width = Math.Max(pet.Bounds.Width, panel.Bounds.Width);
+        var height = pet.Bounds.Height + panel.Bounds.Height;
+        using var image = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(width + 16), (int)Math.Ceiling(height + 16)), new Vector(96, 96));
+        using (var dc = image.CreateDrawingContext())
+        {
+            dc.DrawRectangle(new SolidColorBrush(Color.Parse("#232326")), null, new Rect(image.Size));
+            foreach (var (control, y) in new[] { (pet, 8d), (panel, 8 + pet.Bounds.Height) })
+                dc.DrawRectangle(new VisualBrush(control), null, new Rect(new Point(8 + (width - control.Bounds.Width) / 2, y), control.Bounds.Size));
+        }
+        image.Save(path);
+    }
 
     private static void VerifySizeSettings(ControllerWindow controller, Window pet, AppSettings settings, string settingsPath)
     {

@@ -29,6 +29,8 @@ public partial class NotesViewerWindow : Window
     private (string Vault, string Folder, string Account, string Client, bool Enabled)? _loadedNotesContext;
     internal event Action? TodoCompleted;
 
+    internal void SelectTodos() => FilterTodosRadio.IsChecked = true;
+
     public NotesViewerWindow() : this(new AppSettings())
     {
     }

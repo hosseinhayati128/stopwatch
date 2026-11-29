@@ -162,7 +162,10 @@ internal sealed partial class DesktopPetWindow : Window
         Focusable = false;
         ShowActivated = false;
         ShowInTaskbar = false;
-        Content = new Border { Background = Brushes.Transparent, Child = _sprite };
+        var surface = new Grid { Background = Brushes.Transparent };
+        surface.Children.Add(_sprite);
+        Content = surface;
+        InitializeTools(surface);
         _sprite.SizeChanged += (_, _) => UpdateSpriteSampling();
         ScalingChanged += (_, _) => UpdateSpriteSampling();
         AutomationProperties.SetName(this, "Luffy desktop pet");
@@ -234,6 +237,8 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void SetCaptureAffinity(bool hideFromCapture)
     {
+        _hideToolsFromCapture = hideFromCapture;
+        ApplyToolCaptureAffinity();
         if (TryGetPlatformHandle()?.Handle is { } handle)
             PlatformServices.WindowOverlay.SetCaptureAffinity(handle, hideFromCapture);
     }
@@ -334,6 +339,8 @@ internal sealed partial class DesktopPetWindow : Window
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (IsToolInput(e.Source)) return;
+        HideTools();
         WakePet();
         if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
         UpdateGlance(null);

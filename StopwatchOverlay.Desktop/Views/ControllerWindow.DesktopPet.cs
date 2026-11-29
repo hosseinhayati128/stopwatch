@@ -21,8 +21,9 @@ public partial class ControllerWindow
         {
             var pet = new DesktopPetWindow(_settings.DesktopPetPosition, _settings.DesktopPetSizePercent);
             var menu = new ContextMenu();
-            menu.Opening += (_, _) => PopulateDesktopPetMenu(menu);
+            menu.Opening += (_, _) => { pet.HideTools(); PopulateDesktopPetMenu(menu); };
             pet.ContextMenu = menu;
+            ConnectPetTools(pet);
             pet.PositionDropped += position =>
             {
                 _settings.DesktopPetPosition = position;
@@ -48,6 +49,62 @@ public partial class ControllerWindow
     {
         if (!_previewMode && !SettingsStore.Save(_settings))
             CrashLogger.LogRecoverable(new IOException("Unable to save desktop pet settings."), "ControllerWindow.DesktopPet");
+    }
+
+    private void ConnectPetTools(DesktopPetWindow pet)
+    {
+        var tools = pet.Tools;
+        pet.ToolsOpened += () => EnsureTodoOverlay().StartRefreshing();
+        pet.RefreshTools += () =>
+        {
+            var timer = _timerManager.Active;
+            tools.Clock.Text = DateTime.Now.ToString("t");
+            tools.TimerName.Text = timer?.DisplayName ?? "No timer selected";
+            tools.Elapsed.Text = timer != null ? FormatDisplayTime(timer) : "—";
+            tools.Transport.Content = timer?.IsRunning == true ? "Pause" :
+                timer != null && TimerRailItemViewModel.StateOf(timer) == "Paused" ? "Resume" : "Start";
+            tools.Transport.IsEnabled = timer != null && StartStopButton.IsEnabled;
+            tools.Lap.IsEnabled = timer != null && LapButton.IsEnabled;
+            tools.SwitchTimer.IsEnabled = _timerManager.Count > 1;
+            if (_todoOverlayWindow is { } overlay)
+                tools.SetTodos(overlay.PendingTodos, string.IsNullOrWhiteSpace(_settings.ObsidianVaultFolder)
+                    ? "Choose a notes folder in Settings." : "No open todos.");
+        };
+        tools.Transport.Click += (_, _) =>
+        {
+            if (_timerManager.Active is { } timer && StartStopButton.IsEnabled) ToggleSessionStartPause(timer);
+        };
+        tools.Lap.Click += (_, _) => { if (LapButton.IsEnabled) AddLap(); };
+        tools.SwitchTimer.Click += (_, _) => { pet.HideTools(); OpenTimerPicker(); };
+        tools.Compose.Click += (_, _) => { pet.HideTools(); OpenTodoEntry(); };
+        tools.CompleteRequested += entry =>
+        {
+            var notice = EnsureTodoOverlay().SetTodoCompleted(entry, true);
+            tools.TodoNotice.Text = notice;
+            tools.TodoNotice.IsVisible = !string.IsNullOrEmpty(notice);
+        };
+        tools.Manage.Click += (_, _) =>
+        {
+            pet.HideTools();
+            var viewer = CreateNotesViewer();
+            viewer.SelectTodos();
+            viewer.Show();
+            ShortcutWindowPresentation.BringForward(viewer);
+        };
+    }
+
+    private void SetPetOverlayVisibility(bool visible)
+    {
+        _overlaysVisible = visible;
+        _overlayVisibilityOverrides.Clear();
+        ToggleOverlayButton.Content = visible ? "Hide overlay" : "Show overlay";
+        if (visible) EnsureTodoOverlay().Show();
+        else
+        {
+            _todoOverlayWindow?.Hide();
+            _activeClocksShelf?.Hide();
+        }
+        UpdateOverlayStates();
     }
 
     private void UpdateDesktopPetTimerState() =>
@@ -80,6 +137,10 @@ public partial class ControllerWindow
         AddAction("Switch timer", OpenTimerPicker, _timerManager.Count > 1);
         menu.Items.Add(new Separator());
         AddAction("Open Todos", OpenTodosFromDesktopPet);
+        bool anyOverlay = _timerManager.Sessions.Any(IsTimerOverlayVisible) ||
+            _todoOverlayWindow?.IsVisible == true || _activeClocksShelf?.IsVisible == true;
+        AddAction(anyOverlay ? "Hide timer and todo overlays" : "Show timer and todo overlays",
+            () => SetPetOverlayVisibility(!anyOverlay));
         AddAction("Hide Luffy", () => SetDesktopPetVisible(false));
 
         void AddAction(string label, Action action, bool enabled = true)
