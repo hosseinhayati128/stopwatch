@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -23,7 +24,7 @@ public partial class SettingsWindow : Window
     private readonly DispatcherTimer _previewTimer;
     private bool _loading;
     private bool _committing;
-    private bool _sliderInteractionActive;
+    private Control? _sliderInteractionOwner;
     private bool _closed;
     private bool _previewFailureReported;
     private bool _updatingIdleProject;
@@ -35,6 +36,7 @@ public partial class SettingsWindow : Window
     public event Action? PeriodicReviewRequested;
 
     internal string CurrentCategory { get; private set; } = "Overlay";
+    internal bool IsDesktopPetSizeInteractionActive => _sliderInteractionOwner != null && _sliderInteractionOwner == DesktopPetSizeSlider;
 
     public SettingsWindow() : this(new AppSettings())
     {
@@ -373,23 +375,25 @@ public partial class SettingsWindow : Window
             if (se.Property == Slider.ValueProperty)
                 CommitControls(change);
         };
-        // Page scaling must start deferral before the thumb or track handles the gesture.
-        bool pageScale = change == SettingsChangeKind.ApplicationScale;
-        var beginRoute = pageScale ? RoutingStrategies.Tunnel : RoutingStrategies.Bubble;
-        slider.AddHandler(PointerPressedEvent, (_, _) => BeginSliderInteraction(), beginRoute, handledEventsToo: pageScale);
-        slider.AddHandler(PointerReleasedEvent, (_, _) => EndSliderInteraction(), RoutingStrategies.Bubble, handledEventsToo: pageScale);
-        slider.PointerCaptureLost += (_, _) => EndSliderInteraction();
-        slider.LostFocus += (_, _) => EndSliderInteraction();
+        // These sliders must start deferral before the thumb, track, or keyboard handler changes the value.
+        bool deferBeforeChanges = change is SettingsChangeKind.ApplicationScale or SettingsChangeKind.DesktopPetSize;
+        var beginRoute = deferBeforeChanges ? RoutingStrategies.Tunnel : RoutingStrategies.Bubble;
+        slider.AddHandler(PointerPressedEvent, (_, _) => BeginSliderInteraction(slider), beginRoute, handledEventsToo: deferBeforeChanges);
+        slider.AddHandler(PointerReleasedEvent, (_, _) => EndSliderInteraction(slider), RoutingStrategies.Bubble, handledEventsToo: deferBeforeChanges);
+        slider.PointerCaptureLost += (_, _) => EndSliderInteraction(slider);
+        slider.LostFocus += (_, _) => EndSliderInteraction(slider);
+        if (change == SettingsChangeKind.DesktopPetSize)
+            slider.AddHandler(Thumb.DragCompletedEvent, (_, _) => EndSliderInteraction(slider), handledEventsToo: true);
         slider.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (IsSliderAdjustmentKey(e.Key))
-                BeginSliderInteraction();
-        }, beginRoute, handledEventsToo: pageScale);
+                BeginSliderInteraction(slider);
+        }, beginRoute, handledEventsToo: deferBeforeChanges);
         slider.AddHandler(KeyUpEvent, (_, e) =>
         {
             if (IsSliderAdjustmentKey(e.Key))
-                EndSliderInteraction();
-        }, RoutingStrategies.Bubble, handledEventsToo: pageScale);
+                EndSliderInteraction(slider);
+        }, RoutingStrategies.Bubble, handledEventsToo: deferBeforeChanges);
     }
 
     private void WireCheckBox(CheckBox checkBox, SettingsChangeKind change)
@@ -413,8 +417,8 @@ public partial class SettingsWindow : Window
     {
         var editor = new TypographyEditor(style, label, isOverride);
         editor.Changed += () => {CommitControls(SettingsChangeKind.Typography);RefreshTypographyPreview();};
-        editor.InteractionStarted += BeginSliderInteraction;
-        editor.InteractionCompleted += EndSliderInteraction;
+        editor.InteractionStarted += () => BeginSliderInteraction(editor);
+        editor.InteractionCompleted += () => EndSliderInteraction(editor);
         host.Children.Add(editor);
     }
 
@@ -435,21 +439,22 @@ public partial class SettingsWindow : Window
         => key is Key.Left or Key.Right or Key.Up or Key.Down
             or Key.PageUp or Key.PageDown or Key.Home or Key.End;
 
-    private void BeginSliderInteraction()
+    private void BeginSliderInteraction(Control owner)
     {
-        if (_sliderInteractionActive || _closed)
+        if (_closed || _sliderInteractionOwner == owner)
             return;
 
-        _sliderInteractionActive = true;
+        EndSliderInteraction(_sliderInteractionOwner);
+        _sliderInteractionOwner = owner;
         SettingsInteractionStarted?.Invoke();
     }
 
-    private void EndSliderInteraction()
+    private void EndSliderInteraction(Control? owner)
     {
-        if (!_sliderInteractionActive)
+        if (owner == null || _sliderInteractionOwner != owner)
             return;
 
-        _sliderInteractionActive = false;
+        _sliderInteractionOwner = null;
         SettingsInteractionCompleted?.Invoke();
     }
 
@@ -1338,7 +1343,7 @@ public partial class SettingsWindow : Window
         ReleaseAppearancePreview();
         TelegramOutboxStore.OutboxChanged -= OnOutboxChanged;
         Screens.Changed -= SettingsScreensChanged;
-        EndSliderInteraction();
+        EndSliderInteraction(_sliderInteractionOwner);
         base.OnClosed(e);
     }
 }

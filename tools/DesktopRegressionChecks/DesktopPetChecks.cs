@@ -223,8 +223,12 @@ internal static class DesktopPetChecks
             Call(pet, "OnScreensChanged", null, EventArgs.Empty);
             slider.Value = 200;
             ClockOverlayChecks.Pump(60);
-            Require(RenderOptions.GetBitmapInterpolationMode(sprite) == BitmapInterpolationMode.None,
-                "At 200%, Luffy's sprite must render without smoothing its enlarged pixels.");
+            Require(sprite.Source is CroppedBitmap frame && frame.SourceRect.Size == new PixelSize(256, 256),
+                "Luffy must use the full-resolution artwork at 200%.");
+            double displayPixels = Math.Min(sprite.Bounds.Width, sprite.Bounds.Height) * pet.RenderScaling;
+            var expectedSampling = displayPixels > 256 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality;
+            Require(RenderOptions.GetBitmapInterpolationMode(sprite) == expectedSampling,
+                "Luffy must sample the artwork according to its physical display size.");
             int expanded = (int)Math.Ceiling(192 * screen.Scaling);
             Require(pet.Position == new PixelPoint(area.Right - expanded, area.Bottom - expanded)
                 && settings.DesktopPetPosition == new DesktopPetPosition(corner.X, corner.Y),

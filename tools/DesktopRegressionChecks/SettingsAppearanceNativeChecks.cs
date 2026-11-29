@@ -1,6 +1,9 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Media;
@@ -30,6 +33,7 @@ internal static class SettingsAppearanceNativeChecks
     }
     internal static void LayoutAndActions()
     {
+        DesktopPetSizeGestures();
         var settings=new AppSettings{ThemeMode=AppThemeCatalog.Nika,OverlayTheme=OverlayThemeCatalog.Nika,TimeFormat=1};var window=Open(settings);
         try
         {
@@ -78,6 +82,69 @@ internal static class SettingsAppearanceNativeChecks
             Require(settings.UiScalePercent == 125 && !increase.IsEnabled, "The page scale exceeds its maximum.");
         }
         finally{window.Close();}
+    }
+    private static void DesktopPetSizeGestures()
+    {
+        var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika, DesktopPetSizePercent = 125 };
+        Theme(settings.ThemeMode);
+        var controller = (ControllerWindow)typeof(ControllerWindow).GetConstructor(Hidden, null, [typeof(AppSettings)], null)!.Invoke([settings]);
+        SettingsWindow? window = null;
+        try
+        {
+            // The preview controller exercises the real event wiring without touching user settings.
+            typeof(ControllerWindow).GetMethod("SettingsButton_Click", Hidden)!.Invoke(controller, [null, new RoutedEventArgs()]);
+            window = (SettingsWindow)typeof(ControllerWindow).GetField("_settingsWindow", Hidden)!.GetValue(controller)!;
+            var nav = window.FindControl<ListBox>("NavigationList")!;
+            nav.SelectedItem = nav.Items.OfType<ListBoxItem>().Single(i => Equals(i.Tag, "Appearance"));
+            ClockOverlayChecks.Pump(60);
+            var slider = Find<Slider>(window, "DesktopPetSizeSlider");
+            Require(slider.TickFrequency == 1 && slider.SmallChange == 1, "Luffy size must use one-percent steps.");
+
+            var reportResult = typeof(SettingsWindow).GetMethod("ReportPersistenceResult", Hidden)!;
+            var saved = typeof(SettingsWindow).GetField("_settingsSaved", Hidden)!;
+            bool PersistenceReported() => (bool)saved.GetValue(window)!;
+            void ResetPersistenceResult() => reportResult.Invoke(window, [false]);
+
+            var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
+            var pointer = new Avalonia.Input.Pointer(1243, PointerType.Mouse, true);
+            var point = thumb.TranslatePoint(new Point(3, 3), window)!.Value;
+            ResetPersistenceResult();
+            thumb.RaiseEvent(new PointerPressedEventArgs(thumb, pointer, window, point, 0,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, 1) { Handled = true });
+            slider.Value = 126;
+            Require(settings.DesktopPetSizePercent == 126 && !PersistenceReported(), "Handled thumb press did not defer saving a live size update.");
+
+            window.FindControl<Slider>("UiScaleSlider")!.RaiseEvent(new RoutedEventArgs(InputElement.LostFocusEvent));
+            Require(!PersistenceReported(), "Losing focus on another slider ended the Luffy adjustment.");
+            var blink = window.FindControl<CheckBox>("BlinkCheck")!;
+            blink.IsChecked = !(blink.IsChecked ?? false);
+            Require(PersistenceReported(), "A different setting must still save during a Luffy adjustment.");
+            ResetPersistenceResult();
+            slider.Value = 127;
+            Require(settings.DesktopPetSizePercent == 127 && !PersistenceReported(), "A subsequent drag step saved before the release.");
+            thumb.RaiseEvent(new PointerReleasedEventArgs(thumb, pointer, window, point, 1,
+                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left) { Handled = true });
+            Require(PersistenceReported(), "Handled thumb release did not save the final size.");
+
+            ResetPersistenceResult();
+            void IncreaseSize() => slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Right });
+            IncreaseSize();
+            IncreaseSize();
+            Require(settings.DesktopPetSizePercent == 129 && !PersistenceReported(), "Repeated arrow presses must adjust by one percent without saving mid-gesture.");
+            slider.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Avalonia.Input.Key.Right, Handled = true });
+            Require(PersistenceReported(), "Handled keyboard release did not save the final size.");
+
+            ResetPersistenceResult();
+            IncreaseSize();
+            Require(settings.DesktopPetSizePercent == 130 && !PersistenceReported(), "The closing test did not start with a pending size.");
+            window.Close();
+            Require(PersistenceReported(), "Closing Settings did not save the last size.");
+        }
+        finally
+        {
+            window?.Close();
+            controller.Close();
+        }
     }
     internal static void Presentation()
     {
@@ -259,7 +326,7 @@ internal static class SettingsAppearanceNativeChecks
         {
             Action completed=()=>Page("Apply",settings,true);
             typeof(SettingsWindow).GetEvent("SettingsInteractionCompleted",Hidden)!.GetAddMethod(true)!.Invoke(window,[completed]);
-            typeof(SettingsWindow).GetMethod("BeginSliderInteraction",Hidden)!.Invoke(window,null);
+            typeof(SettingsWindow).GetMethod("BeginSliderInteraction",Hidden)!.Invoke(window,[window.FindControl<Slider>("UiScaleSlider")!]);
             settings.UiScalePercent=125;window.Close();
             Require(typeof(SettingsWindow).GetField("_appearanceController",Hidden)!.GetValue(window)==null&&typeof(SettingsWindow).GetField("_appearanceSnapshot",Hidden)!.GetValue(window)==null,"Closing during a scale change recreated the cleaned-up preview.");
         }

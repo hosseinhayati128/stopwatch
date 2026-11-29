@@ -394,7 +394,7 @@
                                     <TextBlock Text="Luffy size" Classes="sectionHeader" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="DesktopPetSizeValueText" Grid.Column="1" Classes="subheading" VerticalAlignment="Center"/>
                                 </Grid>
-                                <Slider x:Name="DesktopPetSizeSlider" TickFrequency="5" SmallChange="5" LargeChange="10"
+                                <Slider x:Name="DesktopPetSizeSlider" TickFrequency="1" SmallChange="1" LargeChange="10"
                                         IsSnapToTickEnabled="True" AutomationProperties.Name="Luffy size"/>
                             </StackPanel>
                         </Border>

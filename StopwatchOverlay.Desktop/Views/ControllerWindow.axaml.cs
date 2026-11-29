@@ -46,6 +46,7 @@ public partial class ControllerWindow : Window
     private bool _closePromptShowing;
     private readonly bool _previewMode;
     private bool _settingsInteractionActive,_pendingPageScale;
+    private bool _pendingDesktopPetSizeSave;
 
     private TimerSession CurrentTimer => _timerManager.Active ?? _timerManager.Sessions.FirstOrDefault() ?? _emptyTimer;
     private readonly TimerSession _emptyTimer = new(1);
@@ -1290,7 +1291,7 @@ public partial class ControllerWindow : Window
                 () => System.Threading.Volatile.Read(ref _internetHasRunningTimer) != 0);
             if (_internetLastResult != null) _settingsWindow.UpdateInternetConnection(_internetLastResult);
             _settingsWindow.SettingsChanged += OnSettingsChanged;
-            _settingsWindow.SettingsInteractionStarted += () => _settingsInteractionActive=true;
+            _settingsWindow.SettingsInteractionStarted += () => _settingsInteractionActive = _settingsWindow?.IsDesktopPetSizeInteractionActive != true;
             _settingsWindow.SettingsInteractionCompleted += CompleteSettingsInteraction;
             _settingsWindow.ShowOverlayRequested += ToggleActiveTimerOverlay;
             RefreshSettingsOverlayVisibility();
@@ -1345,14 +1346,10 @@ public partial class ControllerWindow : Window
         if(SettingsChangePolicy.RequiresBackgroundApply(change)||(change & SettingsChangeKind.ApplicationScale)!=0)
             DesktopPageAppearance.Apply(_settings,!_settingsInteractionActive);
         if(!_settingsInteractionActive)_pendingPageScale=false;
-        bool settingsSaved = _previewMode || SettingsStore.Save(_settings);
-        _settingsWindow?.ReportPersistenceResult(settingsSaved);
-        if (!settingsSaved)
-        {
-            CrashLogger.LogRecoverable(
-                new IOException("Unable to save application settings."),
-                "ControllerWindow.OnSettingsChanged");
-        }
+        if (change == SettingsChangeKind.DesktopPetSize && _settingsWindow?.IsDesktopPetSizeInteractionActive == true)
+            _pendingDesktopPetSizeSave = true;
+        else
+            PersistSettings();
         if (skipOverlayRefresh) return;
         if ((change & SettingsChangeKind.OverlayGeometry) != 0) RefreshTimerRail();
         if (_herdOverlay != null)
@@ -1373,9 +1370,24 @@ public partial class ControllerWindow : Window
         UpdateActiveTimerDisplay();
     }
 
+    private void PersistSettings()
+    {
+        bool settingsSaved = _previewMode || SettingsStore.Save(_settings);
+        if (settingsSaved)
+            _pendingDesktopPetSizeSave = false;
+        _settingsWindow?.ReportPersistenceResult(settingsSaved);
+        if (!settingsSaved)
+        {
+            CrashLogger.LogRecoverable(
+                new IOException("Unable to save application settings."),
+                "ControllerWindow.OnSettingsChanged");
+        }
+    }
+
     private void CompleteSettingsInteraction()
     {
         _settingsInteractionActive=false;
+        if (_pendingDesktopPetSizeSave) PersistSettings();
         if(_pendingTypography){_pendingTypography=false;DesktopTypography.Apply(_settings.Typography);}
         if(!_pendingPageScale)return;
         _pendingPageScale=false;
@@ -1488,6 +1500,7 @@ public partial class ControllerWindow : Window
     {
         if (_lapSource != null) _lapSource.CollectionChanged -= MarkLapsChanged;
         _isExiting = true;
+        if (_pendingDesktopPetSizeSave) PersistSettings();
         StopPeriodicReview();
         StopInternetMonitor();
         StopActivityWatchSync();

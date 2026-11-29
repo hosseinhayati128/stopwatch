@@ -196,7 +196,7 @@ internal sealed partial class DesktopPetWindow : Window
         double pixelScale = RenderScaling * Math.Min(
             size.Width / frame.SourceRect.Width, size.Height / frame.SourceRect.Height);
         RenderOptions.SetBitmapInterpolationMode(_sprite,
-            pixelScale > 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.Unspecified);
+            pixelScale > 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality);
     }
 
     internal void SetCaptureAffinity(bool hideFromCapture)
