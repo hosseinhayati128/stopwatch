@@ -910,7 +910,7 @@ public partial class SettingsWindow : Window
 
         string tag = (NavigationList.SelectedItem as ListBoxItem)?.Tag?.ToString() ?? "Overlay";
         CurrentCategory = tag;
-        if (tag != "Appearance" && _appearanceGallery is ApplicationThemePicker) CloseAppearanceGallery();
+        if (tag != "Appearance" && _appearanceGallery is ApplicationThemePicker or OverlayThemePicker) CloseAppearanceGallery();
         if (tag != "StopwatchAppearance") CloseStyleGallery();
         if (tag != "Internet") { CancelInternetCheck(); DismissInternetExport(); }
         if (tag != "ActivityWatch") { CancelActivityWatchConnection(); CancelActivityWatchExport(); }

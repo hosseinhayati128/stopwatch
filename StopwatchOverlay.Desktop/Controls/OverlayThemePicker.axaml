@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="StopwatchOverlay.Desktop.Controls.OverlayThemePicker">
+    <Border Name="GalleryCard" Background="#F1DDB5" BorderBrush="#C7AB79" BorderThickness="1"
+            CornerRadius="7" Padding="12,9">
+        <Grid RowDefinitions="Auto,7,Auto,8,*">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Clock theme" FontSize="23" FontWeight="SemiBold"
+                           Foreground="#132F40" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button Name="Back" Grid.Column="1" Content="Back to Floating clock" FontSize="13"
+                        Padding="8,4" VerticalAlignment="Center" Background="#F8E9CB"
+                        BorderBrush="#C7AB79" Foreground="#132F40" CornerRadius="4" BorderThickness="1"/>
+            </Grid>
+            <RadioButton Name="Follow" Grid.Row="2" HorizontalAlignment="Stretch"
+                         AutomationProperties.Name="Follow Application Theme">
+                <RadioButton.Theme>
+                    <ControlTheme TargetType="RadioButton">
+                        <Setter Property="Background" Value="#F8E9CB"/>
+                        <Setter Property="BorderBrush" Value="#C7AB79"/>
+                        <Setter Property="Foreground" Value="#132F40"/>
+                        <Setter Property="Template">
+                            <ControlTemplate>
+                                <Border Name="FollowSurface" Padding="10,5" CornerRadius="4"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                    <Grid ColumnDefinitions="*,12,Auto">
+                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                          Foreground="{TemplateBinding Foreground}"
+                                                          HorizontalContentAlignment="Stretch"/>
+                                        <Border Name="FollowCheck" Grid.Column="2" Width="20" Height="20"
+                                                CornerRadius="10" Background="#FFF6DF"
+                                                IsVisible="False" VerticalAlignment="Center">
+                                            <Path Data="M1,6 L5,10 L12,2" Stroke="#132F40" StrokeThickness="2"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter>
+                        <Style Selector="^:checked">
+                            <Setter Property="Background" Value="#132F40"/>
+                            <Setter Property="BorderBrush" Value="#132F40"/>
+                            <Setter Property="Foreground" Value="#FFF6DF"/>
+                        </Style>
+                        <Style Selector="^:checked /template/ Border#FollowCheck"><Setter Property="IsVisible" Value="True"/></Style>
+                        <Style Selector="^:pointerover /template/ Border#FollowSurface, ^:focus-visible /template/ Border#FollowSurface">
+                            <Setter Property="BorderBrush" Value="#AB772E"/>
+                        </Style>
+                    </ControlTheme>
+                </RadioButton.Theme>
+                <StackPanel Spacing="1">
+                    <TextBlock Text="Follow Application Theme" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Name="FollowCaption" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </RadioButton>
+            <ListBox Name="Themes" Grid.Row="4" AutomationProperties.Name="Clock themes"
+                     KeyboardNavigation.TabNavigation="Once">
+                <ListBox.Template>
+                    <ControlTemplate>
+                        <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ListBox.Template>
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top" Margin="-3,-3"/></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerTheme>
+                    <ControlTheme TargetType="ListBoxItem">
+                        <Setter Property="Margin" Value="3"/>
+                        <Setter Property="Foreground" Value="#132F40"/>
+                        <Setter Property="Background" Value="#F8E9CB"/>
+                        <Setter Property="BorderBrush" Value="#C7AB79"/>
+                        <Setter Property="Template">
+                            <ControlTemplate>
+                                <Border Name="TileSurface" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                        Padding="3" CornerRadius="4">
+                                    <StackPanel>
+                                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"/>
+                                        <Grid ColumnDefinitions="*,Auto" Margin="6,2,6,0" MinHeight="20">
+                                            <TextBlock Text="{TemplateBinding Tag}" TextWrapping="Wrap" FontSize="13"
+                                                       FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"
+                                                       VerticalAlignment="Center"/>
+                                            <Border Name="TileCheck" Grid.Column="1" Width="16" Height="16" IsVisible="False"
+                                                    CornerRadius="8" Background="#FFF6DF" VerticalAlignment="Center">
+                                                <Path Data="M1,5 L4,8 L10,2" Stroke="#132F40" StrokeThickness="1.8"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter>
+                        <Style Selector="^:selected">
+                            <Setter Property="Background" Value="#132F40"/>
+                            <Setter Property="BorderBrush" Value="#132F40"/>
+                            <Setter Property="Foreground" Value="#FFF6DF"/>
+                        </Style>
+                        <Style Selector="^:selected /template/ Border#TileCheck"><Setter Property="IsVisible" Value="True"/></Style>
+                        <Style Selector="^:pointerover /template/ Border#TileSurface, ^:focus-visible /template/ Border#TileSurface">
+                            <Setter Property="BorderBrush" Value="#AB772E"/>
+                        </Style>
+                    </ControlTheme>
+                </ListBox.ItemContainerTheme>
+            </ListBox>
+        </Grid>
+    </Border>
+</UserControl>

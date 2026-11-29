@@ -48,11 +48,15 @@ public partial class SettingsWindow
     private void UpdateNavigatorSettingsTheme()
     {
         bool nika=AppThemeCatalog.Normalize(_settings.ThemeMode)==AppThemeCatalog.Nika;
-        bool reopenThemes = _appearanceGallery is ApplicationThemePicker && nika != (_navigatorSettingsBody != null);
-        if (reopenThemes) CloseAppearanceGallery();
+        bool shellChanges = nika != (_navigatorSettingsBody != null);
+        bool reopenThemes = _appearanceGallery is ApplicationThemePicker && shellChanges;
+        bool reopenClockThemes = _appearanceGallery is OverlayThemePicker && shellChanges;
+        if (reopenThemes || reopenClockThemes) CloseAppearanceGallery();
         if(nika&&_navigatorSettingsBody==null)BuildNavigatorSettings();
         else if(!nika&&_navigatorSettingsBody!=null)RestoreLegacySettings();
         if (reopenThemes) OpenApplicationThemePicker();
+        if (reopenClockThemes) OpenOverlayThemePicker();
+        (_appearanceGallery as OverlayThemePicker)?.RefreshApplicationTheme(_settings.ThemeMode);
         if (nika != _usesStyleGalleries) LoadStopwatchAppearance();
     }
 

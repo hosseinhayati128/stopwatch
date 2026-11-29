@@ -46,7 +46,7 @@ internal static class SettingsAppearanceNativeChecks
             typeof(SettingsWindow).GetEvent("SettingsChanged",Hidden)!.GetAddMethod(true)!.Invoke(window,[changed]);
             var clock=Find<Button>(window,"AppearanceClockTab");clock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));ClockOverlayChecks.Pump(30);
             Save(window,"floating-clock");
-            Require(window.FindControl<ComboBox>("OverlayThemeCombo")!.IsEffectivelyVisible,"Clock section does not show its existing theme control.");
+            Require(window.FindControl<Button>("BrowseClockThemes")!.IsEffectivelyVisible,"Clock section does not show its theme picker.");
             window.FindControl<ComboBox>("OverlayThemeCombo")!.SelectedItem=OverlayThemeCatalog.Midnight;
             ClockOverlayChecks.Pump(200);Save(window,"classic-clock");Require(settings.ThemeMode==AppThemeCatalog.Nika&&settings.OverlayTheme==OverlayThemeCatalog.Midnight,"Clock theme changed the application theme.");
             Require(window.FindControl<ComboBox>("FontCombo")!.IsEffectivelyVisible,"Legacy clock controls were lost.");

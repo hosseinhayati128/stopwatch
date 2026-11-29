@@ -79,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ApplicationThemeRow,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
+        foreach(var control in new Control[]{ApplicationThemeRow,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeRow,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -108,7 +108,7 @@ public partial class SettingsWindow
         _appearanceClassicText=AppearanceCard("TEXT & OUTLINE",AppearanceField("Text color",TextColorCombo),AppearanceField("Timer font",FontCombo),AppearanceField("Outline color",BorderColorCombo),AppearanceSlider("Outline thickness",BorderWidthSlider," px"));
         _appearanceClassicVisibility=AppearanceCard("VISIBILITY",AppearanceSlider("Timer surface opacity",BackgroundOpacitySlider,"%"),AppearanceSlider("Inactive separated clock",InactiveSeparatedOpacitySlider,"%"));
         _appearanceParts=SettingsCard(TransparencyDetailsExpander);
-        _appearanceClockFields=new StackPanel{Spacing=12,Children={AppearanceCard("FLOATING CLOCK",AppearanceField("Theme",OverlayThemeCombo),AppearanceField("Time format",FormatCombo),AppearanceSlider("Text size",TextSizeSlider," px")),_appearanceNikaClock,_appearanceClassicText,_appearanceClassicVisibility,_appearanceParts}};
+        _appearanceClockFields=new StackPanel{Spacing=12,Children={AppearanceCard("FLOATING CLOCK",AppearanceField("Theme",OverlayThemeRow),AppearanceField("Time format",FormatCombo),AppearanceSlider("Text size",TextSizeSlider," px")),_appearanceNikaClock,_appearanceClassicText,_appearanceClassicVisibility,_appearanceParts}};
         _appearanceForms=new Grid{Children={_appearanceAppFields,_appearanceClockFields}};
         _appearanceFormScroll=new ScrollViewer{Name="AppearanceFormScroll",Content=_appearanceForms,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new(0,0,5,0)};
         _appearanceApplicationImage=new Image{Name="AppearanceApplicationImage",Stretch=Stretch.Uniform};
@@ -189,13 +189,31 @@ public partial class SettingsWindow
         picker.Back.Focus();
     }
 
+    private void BrowseClockThemes_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => OpenOverlayThemePicker();
+
+    private void OpenOverlayThemePicker()
+    {
+        if (_appearanceGallery != null || CurrentCategory != "Appearance") return;
+        var picker = new OverlayThemePicker();
+        picker.BindSelection(OverlayThemeCombo, _settings.ThemeMode, _settings.UiScalePercent);
+        picker.BackRequested += () => CloseAppearanceGallery(restoreFocus: true);
+        ShowAppearanceGallery(picker, BrowseClockThemes);
+        picker.Back.Focus();
+    }
+
     private void ShowAppearanceGallery(UserControl gallery, Button launcher)
     {
         _appearanceGallery = gallery;
         _galleryLauncher = launcher;
         if (_appearancePage == null)
         {
-            Grid.SetColumn(gallery, Grid.GetColumn(SettingsScrollViewer));
+            if (gallery is OverlayThemePicker && NavigationList.Parent is Control navigation)
+            {
+                navigation.IsVisible = false;
+                Grid.SetColumn(gallery, Grid.GetColumn(navigation));
+                Grid.SetColumnSpan(gallery, 2);
+            }
+            else Grid.SetColumn(gallery, Grid.GetColumn(SettingsScrollViewer));
             SettingsScrollViewer.IsVisible = false;
             SettingsColumns.Children.Add(gallery);
             return;
@@ -208,6 +226,8 @@ public partial class SettingsWindow
     private void CloseAppearanceGallery(bool restoreFocus = false)
     {
         if (_appearanceGallery == null) return;
+        if (_appearancePage == null && _appearanceGallery is OverlayThemePicker && NavigationList.Parent is Control navigation)
+            navigation.IsVisible = true;
         if (_appearanceGallery.Parent is Panel host) host.Children.Remove(_appearanceGallery);
         (_appearanceGallery as IDisposable)?.Dispose();
         _appearanceGallery = null;
