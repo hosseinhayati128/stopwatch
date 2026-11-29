@@ -24,8 +24,8 @@ public partial class SettingsWindow
     private Button? _appearanceAppTab,_appearanceClockTab;
     private TextBlock? _appearancePreviewTitle,_appearancePreviewCaption,_appearanceTypeHeading,_appearanceTypeDigits;
     private TextBlock? _appearanceBackgroundWarning, _backgroundChoiceName;
-    private Button? _browseBackgrounds;
-    private ApplicationBackgroundPicker? _backgroundPicker;
+    private Button? _galleryLauncher;
+    private UserControl? _appearanceGallery;
     private Border? _appearanceNikaSummary;
     private TextBlock? _appearanceStyleSummary,_appearanceOpacitySummary;
     private Image? _appearanceApplicationImage;
@@ -79,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ThemeCombo,NikaBackgroundCombo,NikaTypographyCombo,ControllerStyleField,ControllerDigitsField,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
+        foreach(var control in new Control[]{ThemeCombo,NikaTypographyCombo,ControllerStyleField,ControllerDigitsField,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -89,16 +89,22 @@ public partial class SettingsWindow
         foreach(var tab in new[]{_appearanceAppTab,_appearanceClockTab}){tab.Width=146;tab.Height=32;}
         _appearanceAppTab.Click+=(_,_)=>ShowAppearanceSection(false);_appearanceClockTab.Click+=(_,_)=>ShowAppearanceSection(true);
         var tabs=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8,Children={_appearanceAppTab,_appearanceClockTab}};
-        _browseBackgrounds = SettingsAction("Browse backgrounds…", "BrowseApplicationBackgrounds");
-        _browseBackgrounds.Click += (_, _) => OpenBackgroundPicker();
+        var browseBackgrounds = SettingsAction("Browse backgrounds…", "BrowseApplicationBackgrounds");
+        browseBackgrounds.Click += (_, _) => OpenBackgroundPicker(browseBackgrounds);
         _backgroundChoiceName = SettingsLabel((BackgroundCombo.SelectedItem as AppBackgroundChoice)?.DisplayLabel ?? "Theme default", 13, SettingsInk);
-        var backgroundRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { _backgroundChoiceName, _browseBackgrounds } };
-        Grid.SetColumn(_browseBackgrounds, 2);
+        var backgroundRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { _backgroundChoiceName, browseBackgrounds } };
+        Grid.SetColumn(browseBackgrounds, 2);
+        var browseMaps = SettingsAction("Browse maps…", "BrowseControllerMaps");
+        browseMaps.Click += (_, _) => OpenControllerMapPicker(browseMaps);
+        var mapName = SettingsLabel("", 13, SettingsInk);
+        mapName.Bind(TextBlock.TextProperty, new Binding("SelectedItem.Name") { Source = NikaBackgroundCombo });
+        var mapRow = new Grid { ColumnDefinitions = new("*,8,Auto"), Children = { mapName, browseMaps } };
+        Grid.SetColumn(browseMaps, 2);
         _appearanceBackgroundWarning=SettingsLabel("",11,Brush.Parse("#AD3434"));
         _appearanceAppFields=new StackPanel{Spacing=12,Children={
             AppearanceCard("APPLICATION",AppearanceField("Theme",ThemeCombo),SettingsLabel("Sets the look of the controller and app pages.",11)),
             AppearanceCard("DESKTOP PET",AppearanceSlider("Luffy size",DesktopPetSizeSlider,"%")),
-            AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Background",NikaBackgroundCombo),AppearanceField("Typography",NikaTypographyCombo),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
+            AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Controller map",mapRow),AppearanceField("Typography",NikaTypographyCombo),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
             AppearanceCard("SIZE & BACKGROUND",AppearanceNumberField(SettingsLabel("Page scale",12,SettingsInk),PageScaleStepper,UiScaleSlider,PageScaleError),SettingsLabel("Applied when you finish adjusting. Floating clock text has its own size.",11),AppearanceField("Application background",backgroundRow),AppearanceBackgroundStrength(),_appearanceBackgroundWarning)}};
         var open=SettingsAction("Open Stopwatch appearance","AppearanceOpenStopwatch");open.HorizontalAlignment=HorizontalAlignment.Stretch;
         open.Click+=(_,_)=>NavigationList.SelectedItem=NavigationList.Items.OfType<ListBoxItem>().First(i=>Equals(i.Tag,"StopwatchAppearance"));
@@ -132,34 +138,51 @@ public partial class SettingsWindow
         ShowAppearanceSection(_appearanceShowingClock);
         ResizeAppearancePage((ClientSize.Width>0?ClientSize.Width:Width)/DesktopPageAppearance.Scale(this)<1000);
     }
-    private void OpenBackgroundPicker()
+    private void OpenBackgroundPicker(Button launcher)
     {
-        if (_appearancePage == null || _backgroundPicker != null) return;
+        if (_appearancePage == null || _appearanceGallery != null) return;
         var picker = new ApplicationBackgroundPicker { Name = "ApplicationBackgroundPicker" };
-        _backgroundPicker = picker;
         picker.Chosen += choice => BackgroundCombo.SelectedItem = choice;
         picker.Add.Click += AddBackgroundButton_Click;
         picker.Remove.Click += RemoveBackgroundButton_Click;
-        picker.BackRequested += () => CloseBackgroundPicker(restoreFocus: true);
-        foreach (var child in _appearancePage.Children) child.IsVisible = false;
-        Grid.SetRowSpan(picker, _appearancePage.RowDefinitions.Count);
-        _appearancePage.Children.Add(picker);
+        picker.BackRequested += () => CloseAppearanceGallery(restoreFocus: true);
+        ShowAppearanceGallery(picker, launcher);
         picker.SetChoices(BackgroundCombo.Items.OfType<AppBackgroundChoice>(), BackgroundCombo.SelectedItem as AppBackgroundChoice);
         picker.Back.Focus();
     }
 
-    private void CloseBackgroundPicker(bool restoreFocus = false)
+    private void OpenControllerMapPicker(Button launcher)
     {
-        if (_backgroundPicker == null) return;
-        _backgroundPicker.Dispose();
-        _appearancePage!.Children.Remove(_backgroundPicker);
-        _backgroundPicker = null;
+        if (_appearancePage == null || _appearanceGallery != null) return;
+        var picker = new ControllerMapPicker();
+        picker.BindSelection(NikaBackgroundCombo);
+        picker.BackRequested += () => CloseAppearanceGallery(restoreFocus: true);
+        ShowAppearanceGallery(picker, launcher);
+        picker.Back.Focus();
+    }
+
+    private void ShowAppearanceGallery(UserControl gallery, Button launcher)
+    {
+        _appearanceGallery = gallery;
+        _galleryLauncher = launcher;
+        foreach (var child in _appearancePage!.Children) child.IsVisible = false;
+        Grid.SetRowSpan(gallery, _appearancePage.RowDefinitions.Count);
+        _appearancePage.Children.Add(gallery);
+    }
+
+    private void CloseAppearanceGallery(bool restoreFocus = false)
+    {
+        if (_appearanceGallery == null) return;
+        _appearancePage!.Children.Remove(_appearanceGallery);
+        (_appearanceGallery as IDisposable)?.Dispose();
+        _appearanceGallery = null;
         foreach (var child in _appearancePage.Children) child.IsVisible = true;
         if (restoreFocus)
         {
             RefreshAppearancePreview();
-            _browseBackgrounds?.Focus();
+            _galleryLauncher?.Focus();
         }
+        _galleryLauncher = null;
     }
 
     private void ShowAppearanceSection(bool clock)
@@ -190,7 +213,7 @@ public partial class SettingsWindow
     }
     private void RefreshAppearancePreview()
     {
-        if(_closed||_appearancePage==null||_backgroundPicker!=null||CurrentCategory!="Appearance")return;
+        if(_closed||_appearancePage==null||_appearanceGallery!=null||CurrentCategory!="Appearance")return;
         _appearanceBackgroundWarning!.Text=DesktopPageAppearance.BackgroundWarning;_appearanceBackgroundWarning.IsVisible=DesktopPageAppearance.BackgroundWarning!=null;
         string theme=OverlayThemeCatalog.Resolve(_settings.OverlayTheme,_settings.ThemeMode);
         bool nika=theme==OverlayThemeCatalog.Nika;
@@ -227,7 +250,7 @@ public partial class SettingsWindow
     }
     private void ReleaseAppearancePreview()
     {
-        CloseBackgroundPicker();
+        CloseAppearanceGallery();
         if(_appearanceApplicationImage!=null)_appearanceApplicationImage.Source=null;
         _appearanceSnapshot?.Dispose();_appearanceSnapshot=null;_appearanceSnapshotKey=null;
         _appearanceController?.Close();_appearanceController=null;
@@ -246,7 +269,6 @@ public partial class SettingsWindow
         }
         _appearanceMoved.Clear();
         _backgroundChoiceName = null;
-        _browseBackgrounds = null;
         if(_appearancePage?.Parent is Panel host)host.Children.Remove(_appearancePage);
         _appearancePage=null;_appearanceCompact=null;
     }

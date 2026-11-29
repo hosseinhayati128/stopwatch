@@ -216,6 +216,36 @@ internal static class SettingsAppearanceNativeChecks
         }
         finally{window.Close();Page("Shutdown");}
     }
+    internal static void ControllerMaps()
+    {
+        var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika, NikaBackground = "lagoon-cartography" };
+        var window = Open(settings);
+        try
+        {
+            var browse = Find<Button>(window, "BrowseControllerMaps");
+            ListBox OpenMaps()
+            {
+                browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ClockOverlayChecks.Pump(60);
+                return Find<ListBox>(window, "Maps");
+            }
+            var maps = OpenMaps();
+            var choices = NikaThemeCatalog.Backgrounds;
+            Require(maps.ItemCount == choices.Count && choices[maps.SelectedIndex].Id == "lagoon-cartography",
+                "Opening the map gallery changed the saved map.");
+            for (int i = 0; i < choices.Count; i++)
+            {
+                maps.SelectedIndex = i;
+                Require(settings.NikaBackground == choices[i].Id, "Map selection did not reach Settings.");
+            }
+            var gallery = window.GetVisualDescendants().OfType<ControllerMapPicker>().Single();
+            gallery.FindControl<Button>("Back")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(browse.IsEffectivelyVisible && OpenMaps().SelectedIndex == choices.Count - 1,
+                "Returning to the gallery lost the selected map.");
+        }
+        finally { window.Close(); }
+    }
+
     internal static void BackgroundPicker()
     {
         var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika };

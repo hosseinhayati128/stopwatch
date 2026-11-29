@@ -698,7 +698,7 @@ public partial class SettingsWindow : Window
         var selectedBackground = BackgroundCombo.SelectedItem as AppBackgroundChoice;
         RemoveBackgroundButton.IsEnabled = selectedBackground?.IsCustom == true;
         if (_backgroundChoiceName != null) _backgroundChoiceName.Text = selectedBackground?.DisplayLabel ?? "Theme default";
-        _backgroundPicker?.SetSelected(selectedBackground);
+        (_appearanceGallery as ApplicationBackgroundPicker)?.SetSelected(selectedBackground);
 
     }
 
@@ -767,7 +767,7 @@ public partial class SettingsWindow : Window
         BackgroundCombo.ItemsSource = choices;
         BackgroundCombo.SelectedItem = choices.FirstOrDefault(choice =>
             choice.Id.Equals(preferredId, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
-        _backgroundPicker?.SetChoices(choices, BackgroundCombo.SelectedItem as AppBackgroundChoice);
+        (_appearanceGallery as ApplicationBackgroundPicker)?.SetChoices(choices, BackgroundCombo.SelectedItem as AppBackgroundChoice);
     }
 
     private async void AddBackgroundButton_Click(object? sender, RoutedEventArgs e)
