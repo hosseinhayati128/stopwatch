@@ -340,8 +340,21 @@ internal static class DesktopPetChecks
             "Luffy must doze in place after a minute away from the cursor.");
         Require(((Avalonia.Threading.DispatcherTimer)GetField(pet, "_lookTimer")!).IsEnabled,
             "Sleeping Luffy must still watch for a nearby cursor.");
-        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
-        Require(Animation(pet) == "sleep", "The sleeping pose must loop until a wake trigger arrives.");
+        var sleepingSprite = (Image)GetField(pet, "_sprite")!;
+        var settled = sleepingSprite.Source;
+        int breathMs = 0;
+        for (int frame = 0; frame < 80; frame++)
+        {
+            Require(frameTimer.Interval == TimeSpan.FromMilliseconds(80), "Every sleeping breath frame must have an even cadence.");
+            breathMs += (int)frameTimer.Interval.TotalMilliseconds;
+            Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "sleep" && pet.Position == origin,
+                "Luffy must breathe in place until a wake trigger arrives.");
+            if (frame == 39) Require(!ReferenceEquals(settled, sleepingSprite.Source),
+                "Luffy must reach the raised breathing pose halfway through the cycle.");
+        }
+        Require(breathMs == 6400 && ReferenceEquals(settled, sleepingSprite.Source),
+            "One slow breath must return to the settled pose.");
         Call(pet, "UpdateIdleSleep", near);
         Require(Animation(pet) == "wake" && pet.Position == origin,
             "A nearby cursor must play Luffy's wake-up animation in place.");
