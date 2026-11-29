@@ -275,12 +275,54 @@ internal static class DesktopPetChecks
         void AgeIdle(int seconds) =>
             SetField(pet, "_lastActivityAt", Stopwatch.GetTimestamp() - Stopwatch.Frequency * seconds);
 
+        AgeIdle(34);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "idle", "A fresh idle stretch must start quietly.");
+        AgeIdle(35);
+        var lastActivity = GetField(pet, "_lastActivityAt");
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "fidget" && pet.Position == origin, "Luffy must fidget in place after 35 quiet seconds.");
+        var frameTimer = (Avalonia.Threading.DispatcherTimer)GetField(pet, "_frameTimer")!;
+        int boredMs = 0;
+        while (boredMs < 25000)
+        {
+            Require(Animation(pet) == "fidget" && pet.Position == origin, "Luffy must stay bored in place for 25 seconds.");
+            int holdMs = (int)frameTimer.Interval.TotalMilliseconds;
+            Require(holdMs > 0, "Every bored pose needs a positive duration.");
+            boredMs += holdMs;
+            Call(pet, "AdvanceFrame");
+        }
+        Require(boredMs == 25000 && Animation(pet) == "sleep" && Equals(lastActivity, GetField(pet, "_lastActivityAt")),
+            "The last drowsy pose must lead directly into sleep at 60 seconds.");
+        Call(pet, "WakePet", false);
+        AgeIdle(35);
+        Call(pet, "UpdateIdleSleep", far);
         AgeIdle(59);
         Call(pet, "UpdateIdleSleep", far);
-        Require(Animation(pet) == "idle", "Luffy must stay awake before the inactivity delay.");
+        Require(Animation(pet) == "fidget", "The clock must keep Luffy awake until the full minute.");
+        AgeIdle(60);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "sleep", "The sleep deadline must hold even if frame playback runs late.");
+        Call(pet, "WakePet", false);
         AgeIdle(61);
         Call(pet, "UpdateIdleSleep", near);
         Require(Animation(pet) == "idle", "A cursor close to Luffy must keep him awake.");
+        AgeIdle(35);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "fidget", "Activity must rearm the fidget.");
+        Call(pet, "UpdateIdleSleep", near);
+        Call(pet, "UpdateGlance", near);
+        Require(Animation(pet) == "idle" && LookIndex(pet) >= 0, "An approaching cursor must take over the fidget immediately.");
+        AgeIdle(35);
+        Call(pet, "UpdateIdleSleep", far);
+        Call(pet, "PlayEventReaction", "timer.lap");
+        Require(Animation(pet) == "lap_salute", "An app event must take priority over the fidget.");
+        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
+        AgeIdle(35);
+        Call(pet, "UpdateIdleSleep", far);
+        Call(pet, "SetWorking", true);
+        Require(Animation(pet) == "working", "Starting a timer must immediately end the fidget.");
+        Call(pet, "SetWorking", false);
         AgeIdle(61);
         for (int frame = 0; frame < 12; frame++) Call(pet, "AdvanceFrame");
         Call(pet, "UpdateIdleSleep", far);

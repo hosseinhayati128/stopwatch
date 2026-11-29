@@ -5,15 +5,23 @@ namespace StopwatchOverlay.Desktop.Views;
 
 internal sealed partial class DesktopPetWindow
 {
-    private sealed record IdleSleep(string Animation, int AfterMs, string? WakeAnimation = null);
+    private sealed record IdleFidget(string Animation, int AfterMs);
+    private sealed record IdleSleep(string Animation, int AfterMs, string? WakeAnimation = null, IdleFidget? Fidget = null);
 
     private readonly IdleSleep? _idleSleep;
+    private readonly bool _fidgetEndsAtSleep;
     private long _lastActivityAt;
     private bool _isWaking;
+    private bool _isFidgeting;
+    private bool _playedIdleFidget;
 
     private bool IsSleeping => _animationName == _idleSleep?.Animation;
 
-    private void RememberPetActivity() => _lastActivityAt = Stopwatch.GetTimestamp();
+    private void RememberPetActivity()
+    {
+        _lastActivityAt = Stopwatch.GetTimestamp();
+        _playedIdleFidget = false;
+    }
 
     private void WakePet(bool animate = false)
     {
@@ -22,7 +30,7 @@ internal sealed partial class DesktopPetWindow
             Play(wake);
             _isWaking = true;
         }
-        else if (IsSleeping || (_isWaking && !animate))
+        else if (IsSleeping || _isFidgeting || (_isWaking && !animate))
         {
             Play(_restingAnimation);
         }
@@ -44,7 +52,14 @@ internal sealed partial class DesktopPetWindow
             return;
         }
 
-        if (_animationName == Idle && Stopwatch.GetElapsedTime(_lastActivityAt).TotalMilliseconds >= sleep.AfterMs)
+        if (_animationName != Idle && !_isFidgeting) return;
+        double elapsed = Stopwatch.GetElapsedTime(_lastActivityAt).TotalMilliseconds;
+        if (elapsed >= sleep.AfterMs)
             Play(sleep.Animation);
+        else if (!_playedIdleFidget && sleep.Fidget is { } fidget && elapsed >= fidget.AfterMs)
+        {
+            _playedIdleFidget = true;
+            StartAnimation(fidget.Animation, fidgeting: true);
+        }
     }
 }

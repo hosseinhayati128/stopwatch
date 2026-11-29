@@ -127,6 +127,15 @@ internal sealed partial class DesktopPetWindow : Window
             {
                 sleep = sleep with { WakeAnimation = null };
             }
+            if (sleep.Fidget is { } fidget)
+            {
+                long endMs = !string.IsNullOrEmpty(fidget.Animation) && fidget.AfterMs > 0
+                    && _animations.TryGetValue(fidget.Animation, out var clip) && !clip.Loop && clip.Frames.Length > 0
+                    ? fidget.AfterMs + clip.Frames.Sum(frame => (long)frame.DurationMs)
+                    : long.MaxValue;
+                if (endMs > sleep.AfterMs) sleep = sleep with { Fidget = null };
+                _fidgetEndsAtSleep = endMs == sleep.AfterMs;
+            }
             _idleSleep = sleep;
         }
         foreach (var animation in _animations.Values)
@@ -241,7 +250,7 @@ internal sealed partial class DesktopPetWindow : Window
         string next = working ? Working : Idle;
         if (_restingAnimation == next) return;
         _restingAnimation = next;
-        if ((_animations[_animationName].Loop || (working && _isWaking)) && _animationName != RestingLoop)
+        if ((_animations[_animationName].Loop || _isFidgeting || (working && _isWaking)) && _animationName != RestingLoop)
             Play(RestingLoop);
     }
 
@@ -253,7 +262,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void PlayEventReaction(string eventName)
     {
-        if (!_animations[_animationName].Loop || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
+        if ((!_animations[_animationName].Loop && !_isFidgeting) || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
         {
@@ -274,13 +283,20 @@ internal sealed partial class DesktopPetWindow : Window
             _queuedCelebrations--;
             Play(Celebration);
         }
+        else if (_isFidgeting) StartAnimation(_fidgetEndsAtSleep ? _idleSleep!.Animation : RestingLoop);
         else Play(RestingLoop);
     }
 
     private void Play(string animation)
     {
+        if (_animationName != animation || _isFidgeting) RememberPetActivity();
+        StartAnimation(animation);
+    }
+
+    private void StartAnimation(string animation, bool fidgeting = false)
+    {
         _isWaking = false;
-        if (_animationName != animation) RememberPetActivity();
+        _isFidgeting = fidgeting;
         _animationName = animation;
         RefreshDragSway();
         if (animation != Idle) _lookIndex = -1;
