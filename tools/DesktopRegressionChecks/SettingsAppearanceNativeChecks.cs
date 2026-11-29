@@ -265,6 +265,45 @@ internal static class SettingsAppearanceNativeChecks
         }
     }
 
+    internal static void BackgroundStrength()
+    {
+        var settings = new AppSettings { ThemeMode = AppThemeCatalog.Nika, PanelBackgroundStrength = 25 };
+        var window = Open(settings);
+        try
+        {
+            var stepper = Find<StopwatchValueStepper>(window, "BackgroundStrengthStepper");
+            var slider = Find<Slider>(window, "BackgroundStrengthSlider");
+            var entry = stepper.FindControl<TextBox>("Entry")!;
+            var increase = stepper.FindControl<Button>("Increase")!;
+            var decrease = stepper.FindControl<Button>("Decrease")!;
+            var error = Find<TextBlock>(window, "BackgroundStrengthError");
+            var choice = window.FindControl<ComboBox>("BackgroundCombo")!;
+            void Key(Avalonia.Input.Key key) => entry.RaiseEvent(new Avalonia.Input.KeyEventArgs
+                { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = key });
+            Require(!stepper.IsEnabled && !slider.IsEnabled, "Theme default enabled pattern strength.");
+            choice.SelectedItem = choice.Items.OfType<AppBackgroundChoice>().First(c => !c.IsThemeDefault);
+            Require(stepper.IsEnabled && slider.IsEnabled && entry.Text == "25", "Picking a pattern did not enable its stored strength.");
+            slider.Value = 30;
+            Require(entry.Text == "30" && settings.PanelBackgroundStrength == 30, "The slider did not update the entry and settings.");
+            entry.Text = "44";
+            Key(Avalonia.Input.Key.Enter);
+            Require(settings.PanelBackgroundStrength == 44, "Typed strength did not reach settings.");
+            increase.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!increase.IsEnabled && settings.PanelBackgroundStrength == 45, "The plus button missed the maximum.");
+            entry.Text = "46";
+            Key(Avalonia.Input.Key.Enter);
+            Require(error.IsVisible && settings.PanelBackgroundStrength == 45, "Invalid input changed the strength.");
+            Key(Avalonia.Input.Key.Escape);
+            Require(!error.IsVisible && entry.Text == "45", "Escape did not restore the value.");
+            slider.Value = 11;
+            decrease.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!decrease.IsEnabled && settings.PanelBackgroundStrength == 10, "The minus button missed the minimum.");
+            choice.SelectedItem = choice.Items.OfType<AppBackgroundChoice>().Single(c => c.IsThemeDefault);
+            Require(!stepper.IsEnabled && !slider.IsEnabled && settings.PanelBackgroundStrength == 10, "Theme default lost the saved strength.");
+        }
+        finally { window.Close(); }
+    }
+
     internal static void BoundedImages()
     {
         var decode=typeof(SettingsWindow).Assembly.GetType("StopwatchOverlay.Desktop.DesktopPageAppearance")!.GetMethod("DecodeBackground",BindingFlags.Static|BindingFlags.NonPublic);

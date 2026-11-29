@@ -29,7 +29,7 @@ internal static class ControllerActiveTimerChecks
                 window.Show();
                 var timer = (TimerSession)typeof(ControllerWindow).GetProperty("CurrentTimer", Hidden)!.GetValue(window)!;
                 var originalLaps = timer.LapTimes.ToArray();
-                var picker = editor.FindControl<ComboBox>("ControllerStyleCombo")!;
+                var picker = editor.FindControl<ActiveTimerStylePicker>("ControllerStylePicker")!;
                 var changes = new List<SettingsChangeKind>();
                 Action<SettingsChangeKind> changed = change =>
                 {
@@ -69,7 +69,7 @@ internal static class ControllerActiveTimerChecks
                     if (pixel)
                     {
                         var digits = editor.FindControl<ComboBox>("ControllerDigitsCombo")!;
-                        Require(digits.IsEnabled && digits.ItemCount == 6 &&
+                        Require(editor.FindControl<StackPanel>("ControllerDigitsField")!.IsVisible && digits.ItemCount == 6 &&
                             digits.SelectedItem is NikaThemeOption { Id: "ticket-press" } &&
                             NikaThemeCatalog.NormalizeLargeClockDigits("missing-face") == NikaThemeCatalog.DefaultLargeClockDigits,
                             "Expected Ticket Press as the default and fallback among six large pixel faces.");
@@ -90,7 +90,7 @@ internal static class ControllerActiveTimerChecks
                         }
                         Require(captures.Count == digits.ItemCount, "Selecting a large face did not change the rendered clock.");
                         picker.SelectedIndex = 0;
-                        Require(!digits.IsEnabled && settings.ControllerLargeClockDigits == "cathode", "Switching to Classic lost the saved face.");
+                        Require(!editor.FindControl<StackPanel>("ControllerDigitsField")!.IsVisible && settings.ControllerLargeClockDigits == "cathode", "Switching to Classic lost the saved face.");
                         picker.SelectedIndex = 1;
                         digits.SelectedIndex = 0;
                         ClockOverlayChecks.Pump(50);

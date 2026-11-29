@@ -1,0 +1,63 @@
+<ListBox xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:controls="using:StopwatchOverlay.Desktop.Controls"
+         x:Class="StopwatchOverlay.Desktop.Controls.ActiveTimerStylePicker"
+         AutomationProperties.Name="Active timer style" SelectionMode="AlwaysSelected"
+         KeyboardNavigation.TabNavigation="Once">
+    <ListBox.Template>
+        <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></ControlTemplate>
+    </ListBox.Template>
+    <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Rows="1" Columns="2"/></ItemsPanelTemplate>
+    </ListBox.ItemsPanel>
+    <ListBox.ItemContainerTheme>
+        <ControlTheme TargetType="ListBoxItem">
+            <Setter Property="Background" Value="#F8E9CB"/>
+            <Setter Property="Foreground" Value="#132F40"/>
+            <Setter Property="BorderBrush" Value="#C7AB79"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Surface" CornerRadius="6" BorderThickness="1.5" Padding="2"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                        <StackPanel>
+                            <controls:TodoFrame Name="Face" CornerRadius="7" Padding="9,6" BorderThickness="1"
+                                                Background="#092A3B" BorderBrush="#A78D56">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Programming" FontSize="12" Foreground="#D0DBD7"/>
+                                    <Viewbox Height="32" HorizontalAlignment="Center" Stretch="Uniform">
+                                        <ContentPresenter Content="{TemplateBinding Content}"/>
+                                    </Viewbox>
+                                </StackPanel>
+                            </controls:TodoFrame>
+                            <Grid Margin="8,5" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{TemplateBinding Tag}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="14"
+                                           VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                                <Border Name="Check" Grid.Column="1" IsVisible="False" Width="18" Height="18" CornerRadius="9" Background="#FFF6DF">
+                                    <Path Data="M2 6 L5 9 L11 2" Stroke="#132F40" StrokeThickness="2"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^.pixel /template/ controls|TodoFrame#Face">
+                <Setter Property="Pixel" Value="True"/><Setter Property="InnerBorderBrush" Value="#304D5A"/>
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="#132F40"/><Setter Property="BorderBrush" Value="#132F40"/>
+                <Setter Property="Foreground" Value="#FFF6DF"/>
+            </Style>
+            <Style Selector="^:selected /template/ Border#Check"><Setter Property="IsVisible" Value="True"/></Style>
+            <Style Selector="^:pointerover /template/ Border#Surface"><Setter Property="BorderBrush" Value="#AB772E"/></Style>
+            <Style Selector="^:focus-visible /template/ Border#Surface"><Setter Property="BorderBrush" Value="#C88414"/></Style>
+        </ControlTheme>
+    </ListBox.ItemContainerTheme>
+    <ListBoxItem Name="ClassicTile" Tag="Classic Navy" Margin="0,0,4,0" AutomationProperties.Name="Classic Navy">
+        <TextBlock Name="ClassicTime" Text="00:24:18" FontSize="48" Foreground="#FFF0D3"
+                   FontWeight="Black" FontFamily="avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Roboto Condensed Black"/>
+    </ListBoxItem>
+    <ListBoxItem Name="PixelTile" Classes="pixel" Tag="Pixel Navy" Margin="4,0,0,0" AutomationProperties.Name="Pixel Navy">
+        <controls:ControllerPixelDigits Name="PixelTime" Text="00:24:18" FontSize="48" Foreground="#FFF0D3"/>
+    </ListBoxItem>
+</ListBox>

@@ -143,9 +143,10 @@ public partial class SettingsWindow : Window
             ThemeCombo.SelectedItem = AppThemeCatalog.Normalize(_settings.ThemeMode);
             LoadNikaChoice(NikaBackgroundCombo, NikaThemeCatalog.Backgrounds, NikaThemeCatalog.NormalizeBackground(_settings.NikaBackground));
             LoadNikaChoice(NikaTypographyCombo, NikaThemeCatalog.Typography, NikaThemeCatalog.NormalizeTypography(_settings.NikaTypography));
-            ControllerStyleCombo.SelectedIndex = _settings.NikaControllerPixel ? 1 : 0;
+            ControllerStylePicker.SelectedIndex = _settings.NikaControllerPixel ? 1 : 0;
             LoadNikaChoice(ControllerDigitsCombo, NikaThemeCatalog.LargeClockDigits, NikaThemeCatalog.NormalizeLargeClockDigits(_settings.ControllerLargeClockDigits));
-            ControllerDigitsCombo.IsEnabled = _settings.NikaControllerPixel;
+            ControllerDigitsField.IsVisible = _settings.NikaControllerPixel;
+            ControllerStylePicker.PixelTime.SelectLargeFace(_settings.ControllerLargeClockDigits);
             LoadNikaChoice(NikaArtworkCombo, NikaThemeCatalog.Artworks, NikaThemeCatalog.NormalizeArtwork(_settings.NikaSidebarArtwork));
             OverlayThemeCombo.ItemsSource = OverlayThemeCatalog.All;
             OverlayThemeCombo.SelectedItem = OverlayThemeCatalog.Normalize(_settings.OverlayTheme);
@@ -258,7 +259,7 @@ public partial class SettingsWindow : Window
         ThemeCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         NikaBackgroundCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         NikaTypographyCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
-        ControllerStyleCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
+        ControllerStylePicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
         ControllerDigitsCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
         NikaArtworkCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         OverlayThemeCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.OverlayTheme);
@@ -282,6 +283,7 @@ public partial class SettingsWindow : Window
         WireSlider(BorderWidthSlider, SettingsChangeKind.OverlayAppearance);
         WireSlider(BackgroundOpacitySlider, SettingsChangeKind.OverlayAppearance);
         WireSlider(InactiveSeparatedOpacitySlider, SettingsChangeKind.OverlayAppearance);
+        BackgroundStrengthStepper.Connect(BackgroundStrengthSlider, BackgroundStrengthError, null, "Background strength", percent: true);
         WireSlider(BackgroundStrengthSlider, SettingsChangeKind.BackgroundStrength);
         WireSlider(CommandChainingTimeoutSlider, SettingsChangeKind.Behavior);
 
@@ -483,9 +485,10 @@ public partial class SettingsWindow : Window
 
             if ((change & SettingsChangeKind.ControllerStyle) != 0)
             {
-                _settings.NikaControllerPixel = ControllerStyleCombo.SelectedIndex == 1;
-                ControllerDigitsCombo.IsEnabled = _settings.NikaControllerPixel;
+                _settings.NikaControllerPixel = ControllerStylePicker.SelectedIndex == 1;
+                ControllerDigitsField.IsVisible = _settings.NikaControllerPixel;
                 _settings.ControllerLargeClockDigits = NikaThemeCatalog.NormalizeLargeClockDigits((ControllerDigitsCombo.SelectedItem as NikaThemeOption)?.Id);
+                ControllerStylePicker.PixelTime.SelectLargeFace(_settings.ControllerLargeClockDigits);
             }
 
             if ((change & SettingsChangeKind.OverlayScreen) != 0)
@@ -673,7 +676,6 @@ public partial class SettingsWindow : Window
         BorderWidthValueText.Text = $"{Math.Round(BorderWidthSlider.Value):0} px";
         BackgroundOpacityValueText.Text = $"{Math.Round(BackgroundOpacitySlider.Value):0}%";
         InactiveSeparatedOpacityValueText.Text = $"{Math.Round(InactiveSeparatedOpacitySlider.Value):0}%";
-        BackgroundStrengthValueText.Text = $"{Math.Round(BackgroundStrengthSlider.Value):0}%";
         CommandChainingTimeoutValueText.Text = $"{CommandChainingTimeoutSlider.Value:0.0} s";
     }
 
@@ -691,6 +693,7 @@ public partial class SettingsWindow : Window
         bool hasPattern = BackgroundCombo.SelectedItem is AppBackgroundChoice
             { IsThemeDefault: false, IsAvailable: true };
         BackgroundStrengthSlider.IsEnabled = hasPattern;
+        BackgroundStrengthStepper.IsEnabled = hasPattern;
         var selectedBackground = BackgroundCombo.SelectedItem as AppBackgroundChoice;
         RemoveBackgroundButton.IsEnabled = selectedBackground?.IsCustom == true;
         if (_backgroundChoiceName != null) _backgroundChoiceName.Text = selectedBackground?.DisplayLabel ?? "Theme default";

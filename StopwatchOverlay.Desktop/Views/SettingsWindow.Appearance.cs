@@ -50,13 +50,25 @@ public partial class SettingsWindow
         AutomationProperties.SetName(slider,title);
         return new StackPanel{Spacing=3,Children={header,slider}};
     }
-    private Control AppearancePageScale()
+    private Control AppearanceNumberField(TextBlock label, StopwatchValueStepper stepper, Slider slider, TextBlock error)
     {
-        var header = new Grid { ColumnDefinitions = new("*,Auto"), Children = { SettingsLabel("Page scale", 12, SettingsInk), PageScaleStepper } };
-        Grid.SetColumn(PageScaleStepper, 1);
-        var field = new StackPanel { Spacing = 3, Children = { header, UiScaleSlider, PageScaleError } };
+        var header = new Grid { ColumnDefinitions = new("*,Auto"), Children = { label, stepper } };
+        Grid.SetColumn(stepper, 1);
+        var field = new StackPanel { Spacing = 3, Children = { header, slider, error } };
         StopwatchValueStepper.ApplyNikaPalette(field);
         return field;
+    }
+
+    private Border AppearanceBackgroundStrength()
+    {
+        var label = SettingsLabel("Background strength", 14, SettingsInk);
+        label.FontWeight = FontWeight.SemiBold;
+        return new Border
+        {
+            Background = Brush.Parse("#F8E9CB"), BorderBrush = Brush.Parse("#C7AB79"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8),
+            Child = AppearanceNumberField(label, BackgroundStrengthStepper, BackgroundStrengthSlider, BackgroundStrengthError)
+        };
     }
 
     private static Border AppearanceCard(string title,params Control[] controls)
@@ -67,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ThemeCombo,NikaBackgroundCombo,NikaTypographyCombo,ControllerStyleCombo,ControllerDigitsCombo,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthSlider})
+        foreach(var control in new Control[]{ThemeCombo,NikaBackgroundCombo,NikaTypographyCombo,ControllerStyleField,ControllerDigitsField,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -86,8 +98,8 @@ public partial class SettingsWindow
         _appearanceAppFields=new StackPanel{Spacing=12,Children={
             AppearanceCard("APPLICATION",AppearanceField("Theme",ThemeCombo),SettingsLabel("Sets the look of the controller and app pages.",11)),
             AppearanceCard("DESKTOP PET",AppearanceSlider("Luffy size",DesktopPetSizeSlider,"%")),
-            AppearanceCard("NIKA’S CHRONICLE",AppearanceField("Active timer style",ControllerStyleCombo),AppearanceField("Large Pixel Navy digits",ControllerDigitsCombo),AppearanceField("Background",NikaBackgroundCombo),AppearanceField("Typography",NikaTypographyCombo),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
-            AppearanceCard("SIZE & BACKGROUND",AppearancePageScale(),SettingsLabel("Applied when you finish adjusting. Floating clock text has its own size.",11),AppearanceField("Application background",backgroundRow),AppearanceSlider("Background strength",BackgroundStrengthSlider,"%"),_appearanceBackgroundWarning)}};
+            AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Background",NikaBackgroundCombo),AppearanceField("Typography",NikaTypographyCombo),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
+            AppearanceCard("SIZE & BACKGROUND",AppearanceNumberField(SettingsLabel("Page scale",12,SettingsInk),PageScaleStepper,UiScaleSlider,PageScaleError),SettingsLabel("Applied when you finish adjusting. Floating clock text has its own size.",11),AppearanceField("Application background",backgroundRow),AppearanceBackgroundStrength(),_appearanceBackgroundWarning)}};
         var open=SettingsAction("Open Stopwatch appearance","AppearanceOpenStopwatch");open.HorizontalAlignment=HorizontalAlignment.Stretch;
         open.Click+=(_,_)=>NavigationList.SelectedItem=NavigationList.Items.OfType<ListBoxItem>().First(i=>Equals(i.Tag,"StopwatchAppearance"));
         _appearanceNikaClock=AppearanceCard("NIKA CLOCK STYLE",SettingsLabel("Frame, background, typography, artwork and hover controls.",12),open,SettingsLabel("Text colors follow your clock background automatically.",11,Brush.Parse("#2D7169")));
@@ -204,7 +216,13 @@ public partial class SettingsWindow
         var snapshot=_appearanceController.RenderAppearancePreview(_settings);
         _appearanceApplicationImage!.Source=snapshot;_appearanceSnapshot?.Dispose();_appearanceSnapshot=snapshot;_appearanceSnapshotKey=key;
         if(_appearanceController.TryFindResource("NikaHeadingFont",out var heading)&&heading is FontFamily font)_appearanceTypeHeading!.FontFamily=font;
-        if(_appearanceController.TryFindResource("NikaDigitsFont",out var digits)&&digits is FontFamily digitFont)_appearanceTypeDigits!.FontFamily=digitFont;
+        if(_appearanceController.TryFindResource("NikaDigitsFont",out var digits)&&digits is FontFamily digitFont)
+        {
+            _appearanceTypeDigits!.FontFamily=digitFont;
+            ControllerStylePicker.ClassicTime.FontFamily=digitFont;
+        }
+        if(_appearanceController.TryFindResource("NikaTimerWeight",out var weight)&&weight is FontWeight digitWeight)
+            ControllerStylePicker.ClassicTime.FontWeight=digitWeight;
         _appearancePreviewCaption!.Text=NikaThemeCatalog.Backgrounds.First(b=>b.Id==NikaThemeCatalog.NormalizeBackground(_settings.NikaBackground)).Name;
     }
     private void ReleaseAppearancePreview()
