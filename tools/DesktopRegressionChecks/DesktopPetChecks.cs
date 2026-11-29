@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -50,7 +51,10 @@ internal static class DesktopPetChecks
                 "Changing the display layout discarded the most recent drop.");
 
             if (OperatingSystem.IsWindows())
+            {
                 drop = VerifyNativeDrag(pet, settings);
+                VerifyIdleSleep(pet);
+            }
 
             VerifyGlances(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
@@ -173,6 +177,56 @@ internal static class DesktopPetChecks
     private static Window Pet(ControllerWindow controller) => (Window)GetField(controller, "_desktopPet")!;
     private static string Animation(Window pet) => (string)GetField(pet, "_animationName")!;
     private static int LookIndex(Window pet) => (int)GetField(pet, "_lookIndex")!;
+
+    private static void VerifyIdleSleep(Window pet)
+    {
+        var origin = pet.Position;
+        var near = new Point(-40, pet.ClientSize.Height / 2);
+        var far = new Point(-200, pet.ClientSize.Height / 2);
+        void AgeIdle(int seconds) =>
+            SetField(pet, "_lastActivityAt", Stopwatch.GetTimestamp() - Stopwatch.Frequency * seconds);
+
+        AgeIdle(59);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "idle", "Luffy must stay awake before the inactivity delay.");
+        AgeIdle(61);
+        Call(pet, "UpdateIdleSleep", near);
+        Require(Animation(pet) == "idle", "A cursor close to Luffy must keep him awake.");
+        AgeIdle(61);
+        for (int frame = 0; frame < 12; frame++) Call(pet, "AdvanceFrame");
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "sleep" && pet.Position == origin && LookIndex(pet) == -1,
+            "Luffy must doze in place after a minute away from the cursor.");
+        Require(((Avalonia.Threading.DispatcherTimer)GetField(pet, "_lookTimer")!).IsEnabled,
+            "Sleeping Luffy must still watch for a nearby cursor.");
+        Call(pet, "AdvanceFrame");
+        Call(pet, "AdvanceFrame");
+        Require(Animation(pet) == "sleep", "The sleeping pose must loop until a wake trigger arrives.");
+        Call(pet, "UpdateIdleSleep", near);
+        Require(Animation(pet) == "idle", "A nearby cursor must wake Luffy.");
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "idle", "Waking must restart the inactivity delay.");
+
+        AgeIdle(61);
+        Call(pet, "UpdateIdleSleep", far);
+        Call(pet, "SetWorking", true);
+        Require(Animation(pet) == "working", "Starting a timer must wake Luffy into his working pose.");
+        AgeIdle(61);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "working", "A running timer must keep Luffy awake.");
+        Call(pet, "SetWorking", false);
+        Call(pet, "UpdateIdleSleep", far);
+        Require(Animation(pet) == "idle", "Pausing the last timer must start a fresh inactivity delay.");
+
+        AgeIdle(61);
+        Call(pet, "UpdateIdleSleep", far);
+        var pointer = new Avalonia.Input.Pointer(4910, PointerType.Mouse, true);
+        TodoReorderChecks.Press(pet, pointer, pet);
+        Require(Animation(pet) == "idle", "A press must wake Luffy before a click or drag.");
+        TodoReorderChecks.Release(pet, pointer, pet, new Point(48, 48));
+        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
+        Require(Animation(pet) == "idle", "Luffy must return to idle after greeting on wake.");
+    }
 
     private static PixelPoint VerifyNativeDrag(Window pet, AppSettings settings)
     {

@@ -34,7 +34,7 @@ internal sealed partial class DesktopPetWindow : Window
     private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
-        int[]? DragAnchor = null);
+        int[]? DragAnchor = null, IdleSleep? IdleSleep = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -70,7 +70,14 @@ internal sealed partial class DesktopPetWindow : Window
     private bool _pinNativeDrag;
     private bool _placing;
 
-    private string RestingLoop => _nativeDragOrigin.HasValue ? _dragAnimation ?? _restingAnimation : _restingAnimation;
+    private string RestingLoop
+    {
+        get
+        {
+            if (_nativeDragOrigin.HasValue && _dragAnimation is { } held) return held;
+            return _restingAnimation == Idle && IsSleeping ? _animationName : _restingAnimation;
+        }
+    }
 
     internal event Action<DesktopPetPosition>? PositionDropped;
 
@@ -95,6 +102,12 @@ internal sealed partial class DesktopPetWindow : Window
                     (DisplaySize.Width - frameWidth * scale) / 2 + gripX * scale,
                     (DisplaySize.Height - frameHeight * scale) / 2 + gripY * scale);
             }
+        }
+        if (pack.IdleSleep is { AfterMs: > 0 } sleep && !string.IsNullOrEmpty(sleep.Animation)
+            && sleep.Animation != Idle && sleep.Animation != Working && sleep.Animation != _dragAnimation
+            && _animations.TryGetValue(sleep.Animation, out var sleepClip) && sleepClip.Loop)
+        {
+            _idleSleep = sleep;
         }
         foreach (var animation in _animations.Values)
         {
@@ -134,6 +147,7 @@ internal sealed partial class DesktopPetWindow : Window
         };
         Opened += (_, _) =>
         {
+            RememberPetActivity();
             Screens.Changed += OnScreensChanged;
             RestorePosition();
             if (TryGetPlatformHandle()?.Handle is { } handle)
@@ -214,6 +228,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void Play(string animation)
     {
+        if (_animationName != animation) RememberPetActivity();
         _animationName = animation;
         if (animation != Idle) _lookIndex = -1;
         _frameIndex = 0;
@@ -236,6 +251,7 @@ internal sealed partial class DesktopPetWindow : Window
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        WakePet();
         if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
         UpdateGlance(null);
         if (_positionTimer.IsEnabled) RememberDraggedPosition();

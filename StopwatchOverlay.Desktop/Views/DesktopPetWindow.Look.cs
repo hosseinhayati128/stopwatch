@@ -18,7 +18,8 @@ internal sealed partial class DesktopPetWindow
 
     private void RefreshLookTimer()
     {
-        if (OperatingSystem.IsWindows() && IsVisible && _animationName == Idle && _lookFrames.Length > 0)
+        bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
+        if (OperatingSystem.IsWindows() && IsVisible && (watchingIdle || IsSleeping))
             _lookTimer.Start();
         else
             _lookTimer.Stop();
@@ -29,6 +30,7 @@ internal sealed partial class DesktopPetWindow
         Point? pointer = GetCursorPos(out var cursor)
             ? this.PointToClient(new PixelPoint(cursor.X, cursor.Y))
             : null;
+        UpdateIdleSleep(pointer);
         UpdateGlance(pointer);
     }
 
@@ -45,10 +47,8 @@ internal sealed partial class DesktopPetWindow
     private int SelectLookDirection(Point pointer)
     {
         var size = ClientSize;
-        double outsideX = Math.Max(0, Math.Max(-pointer.X, pointer.X - size.Width));
-        double outsideY = Math.Max(0, Math.Max(-pointer.Y, pointer.Y - size.Height));
         double distance = _lookIndex < 0 ? LookEnterDistance : LookExitDistance;
-        if (outsideX * outsideX + outsideY * outsideY > distance * distance) return -1;
+        if (!IsCursorNearPet(pointer, distance)) return -1;
 
         var offset = pointer - new Point(size.Width / 2, size.Height / 2);
         if (offset.X * offset.X + offset.Y * offset.Y <= LookCenterDeadZone * LookCenterDeadZone) return -1;
@@ -58,6 +58,14 @@ internal sealed partial class DesktopPetWindow
         if (_lookIndex >= 0 && Math.Abs(Math.IEEERemainder(angle - _lookIndex * step, 360)) <= step / 2 + DirectionMarginDegrees)
             return _lookIndex;
         return (int)Math.Floor((angle + step / 2) / step) % _lookFrames.Length;
+    }
+
+    private bool IsCursorNearPet(Point pointer, double distance)
+    {
+        var size = ClientSize;
+        double outsideX = Math.Max(0, Math.Max(-pointer.X, pointer.X - size.Width));
+        double outsideY = Math.Max(0, Math.Max(-pointer.Y, pointer.Y - size.Height));
+        return outsideX * outsideX + outsideY * outsideY <= distance * distance;
     }
 
     [StructLayout(LayoutKind.Sequential)]
