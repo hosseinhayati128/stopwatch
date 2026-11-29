@@ -142,7 +142,7 @@ public partial class SettingsWindow : Window
             ThemeCombo.ItemsSource = AppThemeCatalog.All;
             ThemeCombo.SelectedItem = AppThemeCatalog.Normalize(_settings.ThemeMode);
             LoadNikaChoice(NikaBackgroundCombo, NikaThemeCatalog.Backgrounds, NikaThemeCatalog.NormalizeBackground(_settings.NikaBackground));
-            LoadNikaChoice(NikaTypographyCombo, NikaThemeCatalog.Typography, NikaThemeCatalog.NormalizeTypography(_settings.NikaTypography));
+            NikaTypographyPicker.SelectedItem = NikaThemeCatalog.Typography.First(choice => choice.Id == NikaThemeCatalog.NormalizeTypography(_settings.NikaTypography));
             ControllerStylePicker.SelectedIndex = _settings.NikaControllerPixel ? 1 : 0;
             string faceId = NikaThemeCatalog.NormalizeLargeClockDigits(_settings.ControllerLargeClockDigits);
             ControllerDigitsPicker.SelectedItem = NikaThemeCatalog.LargeClockDigits.First(face => face.Id == faceId);
@@ -259,7 +259,7 @@ public partial class SettingsWindow : Window
     {
         ThemeCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         NikaBackgroundCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
-        NikaTypographyCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
+        NikaTypographyPicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
         ControllerStylePicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
         ControllerDigitsPicker.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.ControllerStyle);
         NikaArtworkCombo.SelectionChanged += (_, _) => CommitControls(SettingsChangeKind.Theme);
@@ -477,7 +477,7 @@ public partial class SettingsWindow : Window
             {
                 _settings.ThemeMode = AppThemeCatalog.Normalize(ThemeCombo.SelectedItem?.ToString());
                 _settings.NikaBackground = NikaThemeCatalog.NormalizeBackground((NikaBackgroundCombo.SelectedItem as NikaThemeOption)?.Id);
-                _settings.NikaTypography = NikaThemeCatalog.NormalizeTypography((NikaTypographyCombo.SelectedItem as NikaThemeOption)?.Id);
+                _settings.NikaTypography = NikaThemeCatalog.NormalizeTypography((NikaTypographyPicker.SelectedItem as NikaThemeOption)?.Id);
                 _settings.NikaSidebarArtwork = NikaThemeCatalog.NormalizeArtwork((NikaArtworkCombo.SelectedItem as NikaThemeOption)?.Id);
             }
 

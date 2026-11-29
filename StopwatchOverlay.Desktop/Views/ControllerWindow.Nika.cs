@@ -92,24 +92,10 @@ public partial class ControllerWindow
             mural.Choice = NikaThemeCatalog.NormalizeArtwork(_settings.NikaSidebarArtwork);
             mural.Opacity = mural.Choice == "sun-warrior" ? .56 : .50;
         }
-        string choice = NikaThemeCatalog.NormalizeTypography(_settings.NikaTypography);
-        Resources["NikaHeadingFont"] = new FontFamily(choice switch
-        {
-            "typewriter-log" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Acanthus/#Cascadia Mono",
-            "chartmakers-script" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Pirate/#Almendra",
-            "navigator-precision" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Playfair Display ExtraBold",
-            _ => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Playfair Display ExtraBold"
-        });
-        Resources["NikaDisplayFont"] = choice == "navigator-precision"
-            ? new FontFamily("avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Inter ExtraBold")
-            : Resources["NikaHeadingFont"];
-        Resources["NikaDigitsFont"] = new FontFamily(choice switch
-        {
-            "typewriter-log" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Acanthus/#Cascadia Mono",
-            "chartmakers-script" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Pirate/#Almendra",
-            "navigator-precision" => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Rajdhani SemiBold",
-            _ => "avares://StopwatchOverlay.Desktop/Assets/Fonts/Nika/#Roboto Condensed Black"
-        });
-        Resources["NikaTimerWeight"] = choice == "navigator-precision" ? FontWeight.SemiBold : FontWeight.Black;
+        var face = ControllerTypeface.Resolve(_settings.NikaTypography);
+        Resources["NikaHeadingFont"] = face.Heading;
+        Resources["NikaDisplayFont"] = face.Display;
+        Resources["NikaDigitsFont"] = face.Digits;
+        Resources["NikaTimerWeight"] = face.DigitWeight;
     }
 }

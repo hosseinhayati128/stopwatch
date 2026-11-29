@@ -210,7 +210,7 @@ internal static class SettingsAppearanceNativeChecks
                 if(theme!=AppThemeCatalog.Nika)
                 {
                     Require(window.FindControl<Button>("AddBackgroundButton")!.Margin==new Thickness(8,0,0,0),"Theme switch lost the original button layout.");
-                    Require(window.FindControl<ComboBox>("NikaTypographyCombo")!.Items.Count==4,"Theme switching lost Nika choices.");
+                    Require(window.FindControl<ControllerTypographyPicker>("NikaTypographyPicker")!.Items.Count==4,"Theme switching lost Nika choices.");
                 }
             }
         }

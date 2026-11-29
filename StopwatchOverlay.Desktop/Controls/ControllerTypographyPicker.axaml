@@ -1,0 +1,46 @@
+<ListBox xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         x:Class="StopwatchOverlay.Desktop.Controls.ControllerTypographyPicker"
+         SelectionMode="AlwaysSelected" AutomationProperties.Name="Controller typography" KeyboardNavigation.TabNavigation="Once">
+    <ListBox.Template>
+        <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></ControlTemplate>
+    </ListBox.Template>
+    <ListBox.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Columns="2" Margin="-4"/></ItemsPanelTemplate>
+    </ListBox.ItemsPanel>
+    <ListBox.ItemContainerTheme>
+        <ControlTheme TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="BorderBrush" Value="#C7AB79"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="#F2DEB8"/>
+            <Setter Property="Foreground" Value="#132F40"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Surface" CornerRadius="4" ClipToBounds="True" Background="#FFF1D7"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid RowDefinitions="*,Auto">
+                            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                            <Border Grid.Row="1" Background="{TemplateBinding Background}" Padding="10,4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{TemplateBinding Tag}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                                    <Path Name="Check" Grid.Column="1" IsVisible="False" Data="M1,6 L4,9 L11,1"
+                                          Stroke="#FFF6DF" StrokeThickness="2" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="#132F40"/>
+                <Setter Property="Foreground" Value="#FFF6DF"/>
+                <Setter Property="BorderBrush" Value="#132F40"/>
+                <Setter Property="BorderThickness" Value="2"/>
+            </Style>
+            <Style Selector="^:selected /template/ Path#Check"><Setter Property="IsVisible" Value="True"/></Style>
+            <Style Selector="^:pointerover /template/ Border#Surface"><Setter Property="BorderBrush" Value="#AB772E"/></Style>
+            <Style Selector="^:focus-visible /template/ Border#Surface"><Setter Property="BorderBrush" Value="#C88414"/></Style>
+        </ControlTheme>
+    </ListBox.ItemContainerTheme>
+</ListBox>

@@ -407,7 +407,7 @@
                                     <TextBlock Text="Background" Classes="subheading"/>
                                     <ComboBox x:Name="NikaBackgroundCombo" HorizontalAlignment="Stretch"/>
                                     <TextBlock Text="Typography" Classes="subheading"/>
-                                    <ComboBox x:Name="NikaTypographyCombo" HorizontalAlignment="Stretch"/>
+                                    <controls:ControllerTypographyPicker x:Name="NikaTypographyPicker" HorizontalAlignment="Stretch"/>
                                     <StackPanel x:Name="ControllerStyleField" Spacing="6">
                                         <TextBlock Text="Active timer style" FontSize="14" FontWeight="SemiBold" Foreground="#132F40"/>
                                         <controls:ActiveTimerStylePicker x:Name="ControllerStylePicker"/>

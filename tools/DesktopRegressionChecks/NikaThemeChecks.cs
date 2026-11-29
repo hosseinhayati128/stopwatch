@@ -43,7 +43,7 @@ internal static class NikaThemeChecks
             if (!editor.TryFindResource("PrimaryActionBrush", out var editorAction) || editorAction is not ISolidColorBrush editorBrush || editorBrush.Color != Color.Parse("#167C70"))
                 throw new Exception("Nika settings lost the original One Piece palette.");
             var background = editor.FindControl<ComboBox>("NikaBackgroundCombo")!;
-            var typography = editor.FindControl<ComboBox>("NikaTypographyCombo")!;
+            var typography = editor.FindControl<ControllerTypographyPicker>("NikaTypographyPicker")!;
             var artwork = editor.FindControl<ComboBox>("NikaArtworkCombo")!;
             if (background.ItemCount != 12 || typography.ItemCount != 4 || artwork.ItemCount != 17)
                 throw new Exception("Nika settings do not expose all approved choices.");

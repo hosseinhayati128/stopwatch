@@ -79,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ThemeCombo,NikaTypographyCombo,ControllerStyleField,ControllerDigitsField,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
+        foreach(var control in new Control[]{ThemeCombo,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,NikaArtworkCombo,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeCombo,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -104,7 +104,7 @@ public partial class SettingsWindow
         _appearanceAppFields=new StackPanel{Spacing=12,Children={
             AppearanceCard("APPLICATION",AppearanceField("Theme",ThemeCombo),SettingsLabel("Sets the look of the controller and app pages.",11)),
             AppearanceCard("DESKTOP PET",AppearanceSlider("Luffy size",DesktopPetSizeSlider,"%")),
-            AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Controller map",mapRow),AppearanceField("Typography",NikaTypographyCombo),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
+            AppearanceCard("NIKA’S CHRONICLE",ControllerStyleField,ControllerDigitsField,AppearanceField("Controller map",mapRow),AppearanceField("Typography",NikaTypographyPicker),AppearanceField("Sidebar artwork",NikaArtworkCombo)),
             AppearanceCard("SIZE & BACKGROUND",AppearanceNumberField(SettingsLabel("Page scale",12,SettingsInk),PageScaleStepper,UiScaleSlider,PageScaleError),SettingsLabel("Applied when you finish adjusting. Floating clock text has its own size.",11),AppearanceField("Application background",backgroundRow),AppearanceBackgroundStrength(),_appearanceBackgroundWarning)}};
         var open=SettingsAction("Open Stopwatch appearance","AppearanceOpenStopwatch");open.HorizontalAlignment=HorizontalAlignment.Stretch;
         open.Click+=(_,_)=>NavigationList.SelectedItem=NavigationList.Items.OfType<ListBoxItem>().First(i=>Equals(i.Tag,"StopwatchAppearance"));
