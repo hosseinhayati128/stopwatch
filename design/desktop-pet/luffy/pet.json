@@ -11,6 +11,20 @@
     226
   ],
   "animations": {
+    "glance_up": {
+      "loop": false,
+      "frames": [
+        { "x": 0, "y": 3328, "duration_ms": 580 },
+        { "x": 0, "y": 0, "duration_ms": 100 }
+      ]
+    },
+    "glance_down": {
+      "loop": false,
+      "frames": [
+        { "x": 2048, "y": 3328, "duration_ms": 580 },
+        { "x": 0, "y": 0, "duration_ms": 100 }
+      ]
+    },
     "idle": {
       "loop": true,
       "frames": [
@@ -1030,6 +1044,8 @@
     "laugh"
   ],
   "event_reactions": {
+    "tools.opened_above": "glance_up",
+    "tools.opened_below": "glance_down",
     "countdown.near_end": "heads_up",
     "pet.dropped": "land",
     "pet.placed": "place",
