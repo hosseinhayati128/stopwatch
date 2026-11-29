@@ -47,6 +47,7 @@ public partial class TodoOverlayWindow : Window
     private PixelPoint _anchor;
 
     public bool IsExpanded { get; private set; }
+    internal IReadOnlyList<NoteEntry> PendingTodos { get; private set; } = Array.Empty<NoteEntry>();
     public event Action? AddTodoRequested;
     internal event Action? TodoCompleted;
 
@@ -138,9 +139,7 @@ public partial class TodoOverlayWindow : Window
                 : new PixelPoint((area?.Right ?? 1200) - 112, (area?.Y ?? 0) + 160);
             _positionReady = true;
             KeepOnScreen();
-            _refreshTimer.Start();
-            ReloadTodos();
-            _ = SynchronizeTelegramAsync();
+            StartRefreshing();
         };
         PositionChanged += (_, _) =>
         {
@@ -152,6 +151,14 @@ public partial class TodoOverlayWindow : Window
         };
         Closed += (_, _) => { _closed = true; CancelDrag(); _openTaskMenu?.Close(); if (_taskEditor?.IsVisible == true) _taskEditor.Close(); if (_deleteDialog?.IsVisible == true) _deleteDialog.Close(false); _refreshTimer.Stop(); _positionTimer.Stop(); };
         ApplySettings();
+    }
+
+    internal void StartRefreshing()
+    {
+        if (_refreshTimer.IsEnabled) return;
+        _refreshTimer.Start();
+        ReloadTodos();
+        _ = SynchronizeTelegramAsync();
     }
 
     public void ApplySettings()
@@ -217,6 +224,27 @@ public partial class TodoOverlayWindow : Window
         UpdateTodoAppearanceVisibility(visible);
     }
 
+    internal string? SetTodoCompleted(NoteEntry entry, bool completed)
+    {
+        var mutation = HabiticaIntegration.Current.Apply(_settings, entry, entry with { IsCompleted = completed },
+            _organization?.GetDueAt(entry), null, false,
+            () => ObsidianNotesSync.SetTodoCompleted(_settings.ObsidianVaultFolder, entry, completed, _settings.NotesSubfolder));
+        var message = mutation.SyncWarning;
+        if (mutation.LocalResult.Success)
+        {
+            ShowSaveResult(message);
+            if (completed && !entry.IsCompleted) TodoCompleted?.Invoke();
+        }
+        else
+        {
+            message = mutation.LocalResult.Message ?? "Could not save this todo. Try again.";
+            ShowError(message, completed ? "Couldn’t mark task complete" : "Couldn’t reopen task");
+        }
+        _snapshot = null;
+        Dispatcher.UIThread.Post(() => { ReloadTodos(); _nextSyncUtc = DateTime.MinValue; _ = SynchronizeTelegramAsync(); });
+        return message;
+    }
+
     public void ReloadTodos()
     {
         try
@@ -246,7 +274,8 @@ public partial class TodoOverlayWindow : Window
             _snapshot = snapshot;
             var scrollOffset = TodoScrollViewer.Offset;
             TodoRows.Children.Clear();
-            int remaining = entries.Count(entry => !entry.IsCompleted);
+            PendingTodos = entries.Where(entry => !entry.IsCompleted).ToArray();
+            int remaining = PendingTodos.Count;
             TodoCount.Text = IsNikaTodo ? $"{remaining} open" : remaining == 1 ? "1 task remaining" : $"{remaining} tasks remaining";
             EmptyMessage.IsVisible = visible.Length == 0 && !IsNikaTodo;
             EmptyMessage.Text = !configured ? "Choose a notes folder in Settings to see your todos here."
@@ -262,23 +291,7 @@ public partial class TodoOverlayWindow : Window
                 bool inProgress = _organization?.IsInProgress(entry) == true;
                 AutomationProperties.SetName(row, (inProgress ? "In progress: " : "") + entry.Text);
                 row.ProgressToggleRequested += (_, _) => ToggleProgress(entry);
-                row.IsCheckedChanged += (_, _) =>
-                {
-                    bool completed = row.IsChecked == true;
-                    var mutation = HabiticaIntegration.Current.Apply(_settings, entry, entry with { IsCompleted = completed },
-                        _organization?.GetDueAt(entry), null, false,
-                        () => ObsidianNotesSync.SetTodoCompleted(_settings.ObsidianVaultFolder, entry, completed, _settings.NotesSubfolder));
-                    if (!mutation.LocalResult.Success)
-                        ShowError(mutation.LocalResult.Message ?? "Could not save this todo. Try again.",
-                            completed ? "Couldn’t mark task complete" : "Couldn’t reopen task");
-                    else
-                    {
-                        ShowSaveResult(mutation.SyncWarning);
-                        if (completed && !entry.IsCompleted) TodoCompleted?.Invoke();
-                    }
-                    _snapshot = null;
-                    Dispatcher.UIThread.Post(() => { ReloadTodos(); _nextSyncUtc = DateTime.MinValue; _ = SynchronizeTelegramAsync(); });
-                };
+                row.IsCheckedChanged += (_, _) => SetTodoCompleted(entry, row.IsChecked == true);
                 var container = new Grid { Tag = entry, RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto"), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,20"), Margin = new Thickness(0, 0, 0, 6) };
                 DateTime? dueAt = _organization?.GetDueAt(entry);
                 var dueState = TodoDeadlines.GetState(entry, dueAt, DateTime.Now);

@@ -156,16 +156,19 @@ public partial class ControllerWindow : Window
         var overlay = new TodoOverlayWindow(_settings);
         _todoOverlayWindow = overlay;
         overlay.TodoCompleted += CelebrateDesktopPet;
-        overlay.AddTodoRequested += () =>
-        {
-            var entry = new NoteEntryWindow(NoteType.Todo, _settings);
-            entry.TodoSavedLocally += overlay.ShowSaveResult;
-            entry.Closed += (_, _) => overlay.ReloadTodos();
-            entry.Show();
-            entry.Activate();
-        };
+        overlay.AddTodoRequested += OpenTodoEntry;
         overlay.Closed += (_, _) => { if (ReferenceEquals(_todoOverlayWindow, overlay)) _todoOverlayWindow = null; };
         return overlay;
+    }
+
+    private void OpenTodoEntry()
+    {
+        var overlay = EnsureTodoOverlay();
+        var entry = new NoteEntryWindow(NoteType.Todo, _settings);
+        entry.TodoSavedLocally += overlay.ShowSaveResult;
+        entry.Closed += (_, _) => overlay.ReloadTodos();
+        entry.Show();
+        ShortcutWindowPresentation.BringForward(entry);
     }
 
     private void OnShortcutRegistrationStatusChanged(object? sender, string status)
