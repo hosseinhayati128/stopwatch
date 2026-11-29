@@ -255,8 +255,17 @@ internal sealed partial class DesktopPetWindow : Window
         string next = working ? Working : Idle;
         if (_restingAnimation == next) return;
         _restingAnimation = next;
-        if ((_animations[_animationName].Loop || _isFidgeting || (working && _isWaking)) && _animationName != RestingLoop)
+        bool resuming = working && (_isWaking || _animationName == _eventReactions.GetValueOrDefault("timer.paused"));
+        if ((_animations[_animationName].Loop || _isFidgeting || resuming) && _animationName != RestingLoop)
             Play(RestingLoop);
+    }
+
+    internal void OnLastTimerPaused()
+    {
+        if (_animationName == Celebration || _dragPress != null || _dragMoved) return;
+        if (_eventReactions.TryGetValue("timer.paused", out var name) && !string.IsNullOrEmpty(name)
+            && _animations.TryGetValue(name, out var clip) && !clip.Loop && clip.Frames.Length > 0)
+            Play(name);
     }
 
     internal void Celebrate()

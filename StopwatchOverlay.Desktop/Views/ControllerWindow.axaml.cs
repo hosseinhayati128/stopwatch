@@ -934,13 +934,16 @@ public partial class ControllerWindow : Window
     private void ToggleSessionStartPause(TimerSession session)
     {
         if (session.Mode == 1 || !_timerManager.Sessions.Contains(session)) return;
-        if (session.IsRunning) PauseBehaviorTimer(session, DateTime.UtcNow);
+        bool pausing = session.IsRunning;
+        if (pausing) PauseBehaviorTimer(session, DateTime.UtcNow);
         else if (!StartBehaviorTimer(session)) return;
 
         UpdateActiveTimerDisplay();
         RefreshTimerRail();
 
         UpdateOverlayStates();
+        if (pausing && !_timerManager.Sessions.Any(timer => timer.IsRunning))
+            _desktopPet?.OnLastTimerPaused();
     }
 
     private void ResetActiveTimer()
