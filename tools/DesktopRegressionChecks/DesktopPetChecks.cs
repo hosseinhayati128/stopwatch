@@ -53,10 +53,7 @@ internal static class DesktopPetChecks
                 "Changing the display layout discarded the most recent drop.");
 
             if (OperatingSystem.IsWindows())
-            {
                 drop = VerifyNativeDrag(pet, settings);
-                VerifyIdleSleep(pet);
-            }
 
             VerifyGlances(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
@@ -69,6 +66,14 @@ internal static class DesktopPetChecks
                 "A left-click must wave in place, with priority over a glance.");
             for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle", "Luffy must return to idle after waving.");
+
+            TodoReorderChecks.Press(pet, pointer, pet);
+            TodoReorderChecks.Release(pet, pointer, pet, new Point(48, 48));
+            Require(Animation(pet) == "laugh" && pet.Position == drop,
+                "The second greeting must play Luffy's laugh in place.");
+            for (int frame = 0; frame < 7; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle", "Luffy must settle back to idle after laughing.");
+            if (OperatingSystem.IsWindows()) VerifyIdleSleep(pet);
 
             var settingsPath = Path.Combine(vault.FullName, "settings.json");
             Require(SettingsStore.Save(settings, settingsPath), "Could not write isolated settings.");
@@ -140,6 +145,11 @@ internal static class DesktopPetChecks
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
             Require(!countdown.IsRunning && Animation(pet) == "celebrate" && LookIndex(pet) == -1,
                 "A countdown celebration must take priority over a heads-up or glance.");
+            var nextGreeting = GetField(pet, "_nextGreeting");
+            TodoReorderChecks.Press(pet, pointer, pet);
+            TodoReorderChecks.Release(pet, pointer, pet, new Point(48, 48));
+            Require(Animation(pet) == "celebrate" && Equals(nextGreeting, GetField(pet, "_nextGreeting")),
+                "Clicking during a celebration must preserve both the celebration and the next greeting.");
             AdvanceCelebration(pet);
             Call(controller, "OnTimerTick", null, EventArgs.Empty);
             Require(Animation(pet) == "idle", "A finished countdown replayed its celebration.");
