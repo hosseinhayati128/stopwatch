@@ -846,7 +846,7 @@ public partial class ControllerWindow : Window
         return session.Mode == 1 && _settings.BlinkColon && nowUtc.Millisecond >= 500 ? text.Replace(':', ' ') : text;
     }
 
-    private static string FormatTime(TimeSpan time, bool clock, int format)
+    internal static string FormatTime(TimeSpan time, bool clock, int format)
     {
         string sign = time < TimeSpan.Zero ? "-" : "";
         time = time.Duration();

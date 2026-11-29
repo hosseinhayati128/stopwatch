@@ -453,7 +453,60 @@
                                         <ComboBox x:Name="BorderColorCombo" HorizontalAlignment="Stretch"/>
 
                                         <TextBlock Text="Time format" Classes="sectionHeader" Margin="0,6,0,0"/>
-                                        <ComboBox x:Name="FormatCombo" HorizontalAlignment="Stretch"/>
+                                        <ComboBox x:Name="FormatCombo" HorizontalAlignment="Stretch" AutomationProperties.Name="Time format">
+                                            <ComboBox.Resources>
+                                                <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#F8E9CB"/>
+                                                <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#C7AB79"/>
+                                            </ComboBox.Resources>
+                                            <ComboBox.Styles>
+                                                <Style Selector="ComboBox /template/ Popup">
+                                                    <Setter Property="InheritsTransform" Value="True"/>
+                                                    <Setter Property="Placement" Value="BottomEdgeAlignedLeft"/>
+                                                </Style>
+                                            </ComboBox.Styles>
+                                            <ComboBox.SelectionBoxItemTemplate>
+                                                <DataTemplate x:DataType="controls:FloatingClockTimeFormat">
+                                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                                </DataTemplate>
+                                            </ComboBox.SelectionBoxItemTemplate>
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="controls:FloatingClockTimeFormat">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBlock Text="{Binding Label}" FontSize="14" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Example}" FontFamily="Consolas, monospace"
+                                                                   FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                            <ComboBox.ItemContainerTheme>
+                                                <ControlTheme TargetType="ComboBoxItem">
+                                                    <Setter Property="Foreground" Value="#132F40"/>
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Setter Property="Template">
+                                                        <ControlTemplate>
+                                                            <Border Background="{TemplateBinding Background}" MinHeight="34" Margin="3,1"
+                                                                    Padding="5,0,12,0" CornerRadius="3">
+                                                                <Grid ColumnDefinitions="24,*">
+                                                                    <Path Name="Check" IsVisible="{TemplateBinding IsSelected}" Data="M2,7 L5,10 L12,3"
+                                                                          Stroke="{TemplateBinding Foreground}" StrokeThickness="2"
+                                                                          VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                                    <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" VerticalAlignment="Center"
+                                                                                      HorizontalContentAlignment="Stretch" Foreground="{TemplateBinding Foreground}"
+                                                                                      Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                                                </Grid>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Setter>
+                                                    <Style Selector="^:pointerover, ^:focus-visible">
+                                                        <Setter Property="Background" Value="#E7D1AA"/>
+                                                    </Style>
+                                                    <Style Selector="^:selected">
+                                                        <Setter Property="Foreground" Value="#FFF6DF"/>
+                                                        <Setter Property="Background" Value="#132F40"/>
+                                                    </Style>
+                                                </ControlTheme>
+                                            </ComboBox.ItemContainerTheme>
+                                        </ComboBox>
                                     </StackPanel>
                                 </Grid>
 

@@ -264,7 +264,8 @@ public partial class SettingsWindow
         _appearanceParts!.IsVisible=theme==OverlayThemeCatalog.Pirate;
         if(_appearanceShowingClock)
         {
-            _appearanceClock!.ApplySettings(_settings);_appearanceClock.Text=PreviewClock.Text;
+            _appearanceClock!.ApplySettings(_settings);
+            _appearanceClock.Text = (FormatCombo.SelectedItem as FloatingClockTimeFormat)?.Example ?? PreviewClock.Text;
             _appearancePreviewCaption!.Text=theme+" · active clock";
             return;
         }

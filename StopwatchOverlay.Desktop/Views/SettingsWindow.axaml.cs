@@ -159,7 +159,7 @@ public partial class SettingsWindow : Window
             SetItems(TextColorCombo, ["Theme default", "White", "Charcoal", "Yellow", "Cyan", "Lime", "Orange", "Red", "Magenta"], _settings.TextColor);
             SetItems(BorderColorCombo, ["Black", "White", "Dark Gray", "Red", "Blue"], _settings.BorderColor);
             SetItems(FontCombo, ["Consolas", "Cascadia Mono", "Segoe UI", "Arial", "Courier New", "Lucida Console"], _settings.FontFamily);
-            SetItems(FormatCombo, ["HH:MM:SS.t", "HH:MM:SS", "MM:SS.t", "MM:SS", "HH:MM"], null);
+            FormatCombo.ItemsSource = FloatingClockTimeFormat.Choices;
             FormatCombo.SelectedIndex = Math.Clamp(_settings.TimeFormat, 0, FormatCombo.Items.Count - 1);
 
             TextSizeSlider.Value = _settings.TextSize;
