@@ -163,12 +163,19 @@ public partial class ControllerWindow : Window
 
     private void OpenTodoEntry()
     {
+        var entry = CreateTodoEntry();
+        entry.Show();
+        ShortcutWindowPresentation.BringForward(entry);
+    }
+
+    private NoteEntryWindow CreateTodoEntry()
+    {
         var overlay = EnsureTodoOverlay();
         var entry = new NoteEntryWindow(NoteType.Todo, _settings);
         entry.TodoSavedLocally += overlay.ShowSaveResult;
+        entry.TodoSavedLocally += _ => _desktopPet?.PlayEventReaction("todo.created");
         entry.Closed += (_, _) => overlay.ReloadTodos();
-        entry.Show();
-        ShortcutWindowPresentation.BringForward(entry);
+        return entry;
     }
 
     private void OnShortcutRegistrationStatusChanged(object? sender, string status)
@@ -381,7 +388,7 @@ public partial class ControllerWindow : Window
                 }
                 Window? noteWindow = noteAction switch
                 {
-                    NoteCommandAction.AddTodo => new NoteEntryWindow(NoteType.Todo, _settings),
+                    NoteCommandAction.AddTodo => CreateTodoEntry(),
                     NoteCommandAction.AddNote => new NoteEntryWindow(NoteType.Note, _settings),
                     NoteCommandAction.AddReminder => new NoteEntryWindow(NoteType.Reminder, _settings),
                     NoteCommandAction.ViewNotes => CreateNotesViewer(),

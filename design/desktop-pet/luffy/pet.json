@@ -11,6 +11,16 @@
     226
   ],
   "animations": {
+    "eager_step": {
+      "loop": false,
+      "frames": [
+        { "x": 1024, "y": 3328, "duration_ms": 115 },
+        { "x": 4096, "y": 3328, "duration_ms": 160 },
+        { "x": 4352, "y": 3328, "duration_ms": 320 },
+        { "x": 3328, "y": 512, "duration_ms": 190 },
+        { "x": 0, "y": 0, "duration_ms": 100 }
+      ]
+    },
     "glance_up": {
       "loop": false,
       "frames": [
@@ -1044,6 +1054,7 @@
     "laugh"
   ],
   "event_reactions": {
+    "todo.created": "eager_step",
     "tools.opened_above": "glance_up",
     "tools.opened_below": "glance_down",
     "countdown.near_end": "heads_up",
