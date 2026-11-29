@@ -87,6 +87,15 @@ internal static class DesktopPetChecks
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
             Require(foreground.IsRunning && Animation(pet) == "working" && LookIndex(pet) == -1,
                 "Starting the selected timer must take priority over a glance.");
+            int previousLaps = foreground.LapTimes.Count;
+            Call(controller, "AddLap");
+            Require(foreground.LapTimes.Count == previousLaps + 1 && Animation(pet) == "lap_salute",
+                "Recording a lap must trigger Luffy's hat salute.");
+            Call(controller, "AddLap");
+            Require(foreground.LapTimes.Count == previousLaps + 2, "A second lap during the salute must still count.");
+            for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "working" && foreground.IsRunning && pet.Position == drop,
+                "Luffy must resume working in place after a lap.");
             Call(controller, "ToggleSessionStartPause", other);
             pet.RaiseEvent(new ContextRequestedEventArgs());
             var stalePause = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Pause"));
@@ -445,8 +454,15 @@ internal static class DesktopPetChecks
 
     private static void AdvanceCelebration(Window pet)
     {
-        for (int frame = 0; frame < 5; frame++) Call(pet, "AdvanceFrame");
-        Require(Animation(pet) == "idle", "The celebration must finish after its five frames.");
+        var clips = (System.Collections.IDictionary)GetField(pet, "_animations")!;
+        var celebration = clips["celebrate"]!;
+        var frames = (Array)celebration.GetType().GetProperty("Frames")!.GetValue(celebration)!;
+        foreach (var frame in frames)
+        {
+            Require(Animation(pet) == "celebrate", "The celebration ended before its final frame.");
+            Call(pet, "AdvanceFrame");
+        }
+        Require(Animation(pet) == "idle", "The completed celebration must return to idle.");
     }
 
     private static object? Call(object target, string name, params object?[] args) =>

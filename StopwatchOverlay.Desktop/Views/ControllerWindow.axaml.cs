@@ -975,6 +975,7 @@ public partial class ControllerWindow : Window
         int format = Classes.Contains("nika") ? 0 : _settings.TimeFormat;
         string lapStr = $"Lap {session.LapTimes.Count + 1}: {FormatDisplayTime(session, DateTime.UtcNow, format)}";
         session.LapTimes.Insert(0, lapStr);
+        _desktopPet?.PlayEventReaction("timer.lap");
         UpdateActiveTimerDisplay();
     }
 
