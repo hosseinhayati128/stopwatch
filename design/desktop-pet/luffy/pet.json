@@ -905,6 +905,41 @@
           "duration_ms": 95
         }
       ]
+    },
+    "take_a_breather": {
+      "loop": false,
+      "frames": [
+        {
+          "x": 2304,
+          "y": 512,
+          "duration_ms": 200
+        },
+        {
+          "x": 2560,
+          "y": 512,
+          "duration_ms": 230
+        },
+        {
+          "x": 2816,
+          "y": 512,
+          "duration_ms": 720
+        },
+        {
+          "x": 3072,
+          "y": 512,
+          "duration_ms": 300
+        },
+        {
+          "x": 256,
+          "y": 1536,
+          "duration_ms": 160
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "duration_ms": 120
+        }
+      ]
     }
   },
   "look_directions": [
@@ -998,7 +1033,8 @@
     "countdown.near_end": "heads_up",
     "pet.dropped": "land",
     "pet.placed": "place",
-    "timer.lap": "lap_salute"
+    "timer.lap": "lap_salute",
+    "timer.paused": "take_a_breather"
   },
   "drag_animation": "held",
   "drag_anchor": [

@@ -113,7 +113,13 @@ internal static class DesktopPetChecks
             controller.Hide();
             Require(pet.IsVisible && pet.Position == drop, "Hiding the controller moved or hid Luffy.");
             Call(controller, "ToggleSessionStartPause", other);
-            Require(Animation(pet) == "idle", "Luffy should rest after the last timer pauses.");
+            Require(Animation(pet) == "take_a_breather" && pet.Position == drop,
+                "Pausing the last running timer should let Luffy sit back in place.");
+            Call(controller, "ToggleSessionStartPause", other);
+            Require(Animation(pet) == "working", "Resuming should interrupt the break immediately.");
+            Call(controller, "ToggleSessionStartPause", other);
+            for (int frame = 0; frame < 6; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle", "Luffy should return to idle after his break.");
 
             var countdown = timers.Sessions[1];
             countdown.Mode = 2;
