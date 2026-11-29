@@ -6,6 +6,8 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using StopwatchOverlay;
 using StopwatchOverlay.Desktop.Controls;
@@ -158,6 +160,8 @@ internal static class DesktopPetChecks
             }
             finally { viewer.Close(); }
 
+            VerifySizeSettings(controller, pet, settings, settingsPath);
+
             Call(controller, "SetDesktopPetVisible", false);
             var unavailable = new DesktopPetPosition(area.Right + 100_000, area.Bottom + 100_000);
             settings.DesktopPetPosition = unavailable;
@@ -177,6 +181,78 @@ internal static class DesktopPetChecks
     private static Window Pet(ControllerWindow controller) => (Window)GetField(controller, "_desktopPet")!;
     private static string Animation(Window pet) => (string)GetField(pet, "_animationName")!;
     private static int LookIndex(Window pet) => (int)GetField(pet, "_lookIndex")!;
+
+    private static void VerifySizeSettings(ControllerWindow controller, Window pet, AppSettings settings, string settingsPath)
+    {
+        var origin = pet.Position;
+        Call(controller, "SettingsButton_Click", null, new RoutedEventArgs());
+        var panel = (SettingsWindow)GetField(controller, "_settingsWindow")!;
+        try
+        {
+            var navigation = panel.FindControl<ListBox>("NavigationList")!;
+            navigation.SelectedItem = navigation.Items.OfType<ListBoxItem>().Single(item => Equals(item.Tag, "Appearance"));
+            ClockOverlayChecks.Pump(60);
+            var slider = panel.GetVisualDescendants().OfType<Slider>().SingleOrDefault(control => control.Name == "DesktopPetSizeSlider");
+            Require(slider?.IsVisible == true && slider.Bounds.Width > 0, "Appearance must expose a visible Luffy size slider.");
+            Require(slider!.Value == 100 && slider.Minimum == 50 && slider.Maximum == 200,
+                "Luffy must start at 100% with a size range from 50% to 200%.");
+
+            slider.Value = 50;
+            ClockOverlayChecks.Pump(60);
+            Require(Math.Abs(pet.ClientSize.Width - 48) < 1 && Math.Abs(pet.ClientSize.Height - 48) < 1,
+                "The minimum setting must display the pet at half size.");
+            var sprite = (Image)GetField(pet, "_sprite")!;
+            var smallSizeSampling = RenderOptions.GetBitmapInterpolationMode(sprite);
+            slider.Value = 150;
+            ClockOverlayChecks.Pump(60);
+            Require(ReferenceEquals(Pet(controller), pet) && pet.Position == origin
+                && Math.Abs(pet.ClientSize.Width - 144) < 1 && Math.Abs(pet.ClientSize.Height - 144) < 1,
+                "Changing the setting must resize the existing pet in place.");
+            var grip = pet.PointToScreen(new Point(90 * pet.ClientSize.Width / 128, 21 * pet.ClientSize.Height / 128));
+            var cursor = new PixelPoint(grip.X + 23, grip.Y + 17);
+            Require(Equals(Call(pet, "PositionAtDragGrip", cursor), new PixelPoint(origin.X + 23, origin.Y + 17)),
+                "A resized pet must still line up its vest grip with the cursor.");
+
+            var screen = pet.Screens.Primary!;
+            var area = screen.WorkingArea;
+            int side = (int)Math.Ceiling(144 * screen.Scaling);
+            var corner = new PixelPoint(area.Right - side, area.Bottom - side);
+            SetField(pet, "_dragMoved", true);
+            pet.Position = corner;
+            ClockOverlayChecks.Pump(260);
+            Call(pet, "OnScreensChanged", null, EventArgs.Empty);
+            slider.Value = 200;
+            ClockOverlayChecks.Pump(60);
+            Require(RenderOptions.GetBitmapInterpolationMode(sprite) == BitmapInterpolationMode.None,
+                "At 200%, Luffy's sprite must render without smoothing its enlarged pixels.");
+            int expanded = (int)Math.Ceiling(192 * screen.Scaling);
+            Require(pet.Position == new PixelPoint(area.Right - expanded, area.Bottom - expanded)
+                && settings.DesktopPetPosition == new DesktopPetPosition(corner.X, corner.Y),
+                "Growing at a screen edge must fit the pet on-screen and preserve the saved position.");
+            slider.Value = 50;
+            ClockOverlayChecks.Pump(60);
+            Require(RenderOptions.GetBitmapInterpolationMode(sprite) == smallSizeSampling,
+                "Shrinking Luffy must restore the appropriate sampling for the smaller size.");
+            slider.Value = 150;
+            ClockOverlayChecks.Pump(60);
+            Require(pet.Position == corner, "Shrinking must restore the saved position.");
+
+            var savedSizeSampling = RenderOptions.GetBitmapInterpolationMode(sprite);
+            Require(SettingsStore.Save(settings, settingsPath), "Could not persist Luffy's size in isolated settings.");
+            var saved = SettingsStore.Load(settingsPath);
+            Require(saved.DesktopPetSizePercent == 150,
+                "Luffy's size must round-trip through settings.");
+            Call(controller, "SetDesktopPetVisible", false);
+            Call(controller, "SetDesktopPetVisible", true);
+            ClockOverlayChecks.Pump(60);
+            var reopened = Pet(controller);
+            Require(Math.Abs(reopened.ClientSize.Width - 144) < 1 && reopened.Position == corner,
+                "Showing the pet again must use its saved size and position.");
+            Require(RenderOptions.GetBitmapInterpolationMode((Image)GetField(reopened, "_sprite")!) == savedSizeSampling,
+                "Showing Luffy again must apply the sampling for his saved size.");
+        }
+        finally { panel.Close(); }
+    }
 
     private static void VerifyIdleSleep(Window pet)
     {

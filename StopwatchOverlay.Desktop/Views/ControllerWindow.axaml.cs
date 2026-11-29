@@ -1311,7 +1311,11 @@ public partial class ControllerWindow : Window
         if ((change & SettingsChangeKind.InternetMonitor) != 0) RestartInternetMonitor();
         if ((change & (SettingsChangeKind.ActivityWatch | SettingsChangeKind.ObsidianExport)) != 0)
             _activityWatchSyncService?.RestartTimer();
-        bool pageOnly=(change & ~(SettingsChangeKind.ApplicationScale|SettingsChangeKind.BackgroundSelection|SettingsChangeKind.BackgroundStrength|SettingsChangeKind.Typography|SettingsChangeKind.ControllerStyle))==0;
+        if ((change & SettingsChangeKind.DesktopPetSize) != 0)
+            _desktopPet?.SetDisplaySize(_settings.DesktopPetSizePercent);
+        bool skipOverlayRefresh = (change & ~(SettingsChangeKind.ApplicationScale | SettingsChangeKind.BackgroundSelection
+            | SettingsChangeKind.BackgroundStrength | SettingsChangeKind.Typography | SettingsChangeKind.ControllerStyle
+            | SettingsChangeKind.DesktopPetSize)) == 0;
         if ((change & SettingsChangeKind.ControllerStyle) != 0) ApplyActiveTimerStyle();
         if((change & (SettingsChangeKind.OverlayScreen|SettingsChangeKind.OverlayPosition))!=0)
             InvalidateOverlayPlacement((change & SettingsChangeKind.OverlayPosition)!=0);
@@ -1325,7 +1329,7 @@ public partial class ControllerWindow : Window
                 _settingsWindow?.ReloadFromSettings();
             }
         }
-        if(!pageOnly)_todoOverlayWindow?.ApplySettings();
+        if (!skipOverlayRefresh) _todoOverlayWindow?.ApplySettings();
         else if ((change & SettingsChangeKind.ApplicationScale) != 0) _todoOverlayWindow?.ApplyTaskMenuScale();
         if ((change & SettingsChangeKind.Theme) != 0)
         {
@@ -1341,7 +1345,7 @@ public partial class ControllerWindow : Window
         if(SettingsChangePolicy.RequiresBackgroundApply(change)||(change & SettingsChangeKind.ApplicationScale)!=0)
             DesktopPageAppearance.Apply(_settings,!_settingsInteractionActive);
         if(!_settingsInteractionActive)_pendingPageScale=false;
-        bool settingsSaved = SettingsStore.Save(_settings);
+        bool settingsSaved = _previewMode || SettingsStore.Save(_settings);
         _settingsWindow?.ReportPersistenceResult(settingsSaved);
         if (!settingsSaved)
         {
@@ -1349,7 +1353,7 @@ public partial class ControllerWindow : Window
                 new IOException("Unable to save application settings."),
                 "ControllerWindow.OnSettingsChanged");
         }
-        if(pageOnly)return;
+        if (skipOverlayRefresh) return;
         if ((change & SettingsChangeKind.OverlayGeometry) != 0) RefreshTimerRail();
         if (_herdOverlay != null)
         {

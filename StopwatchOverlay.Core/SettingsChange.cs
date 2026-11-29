@@ -27,7 +27,8 @@ public enum SettingsChangeKind
     FocusTracking = 1 << 20,
     PeriodicReview = 1 << 21,
     TodoAppearance = 1 << 22,
-    ControllerStyle = 1 << 23
+    ControllerStyle = 1 << 23,
+    DesktopPetSize = 1 << 24
 }
 
 public static class SettingsChangePolicy
@@ -37,7 +38,8 @@ public static class SettingsChangePolicy
         | SettingsChangeKind.OverlayGeometry
         | SettingsChangeKind.BackgroundStrength
         | SettingsChangeKind.ApplicationScale
-        | SettingsChangeKind.Typography;
+        | SettingsChangeKind.Typography
+        | SettingsChangeKind.DesktopPetSize;
 
     public static bool IsContinuous(SettingsChangeKind change)
         => (change & ContinuousChanges) != 0;

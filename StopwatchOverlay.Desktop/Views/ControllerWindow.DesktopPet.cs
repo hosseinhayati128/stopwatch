@@ -19,7 +19,7 @@ public partial class ControllerWindow
 
         if (visible)
         {
-            var pet = new DesktopPetWindow(_settings.DesktopPetPosition);
+            var pet = new DesktopPetWindow(_settings.DesktopPetPosition, _settings.DesktopPetSizePercent);
             var menu = new ContextMenu();
             menu.Opening += (_, _) => PopulateDesktopPetMenu(menu);
             pet.ContextMenu = menu;

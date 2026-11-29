@@ -160,6 +160,9 @@ public partial class SettingsWindow : Window
 
             TextSizeSlider.Value = _settings.TextSize;
             UiScaleSlider.Value = AppUiScale.Normalize(_settings.UiScalePercent);
+            DesktopPetSizeSlider.Minimum = AppSettings.MinimumDesktopPetSizePercent;
+            DesktopPetSizeSlider.Maximum = AppSettings.MaximumDesktopPetSizePercent;
+            DesktopPetSizeSlider.Value = _settings.DesktopPetSizePercent;
             LoadTypographyEditors();
             BorderWidthSlider.Value = _settings.BorderWidth;
             BackgroundOpacitySlider.Value = _settings.BackgroundOpacity;
@@ -273,6 +276,7 @@ public partial class SettingsWindow : Window
         WireSlider(TextSizeSlider, SettingsChangeKind.OverlayGeometry);
         PageScaleStepper.Connect(UiScaleSlider, PageScaleError, null, "Page scale", percent: true, step: 5);
         WireSlider(UiScaleSlider, SettingsChangeKind.ApplicationScale);
+        WireSlider(DesktopPetSizeSlider, SettingsChangeKind.DesktopPetSize);
         WireSlider(BorderWidthSlider, SettingsChangeKind.OverlayAppearance);
         WireSlider(BackgroundOpacitySlider, SettingsChangeKind.OverlayAppearance);
         WireSlider(InactiveSeparatedOpacitySlider, SettingsChangeKind.OverlayAppearance);
@@ -459,6 +463,8 @@ public partial class SettingsWindow : Window
         {
             if ((change & SettingsChangeKind.ApplicationScale) != 0)
                 _settings.UiScalePercent = AppUiScale.Normalize(UiScaleSlider.Value);
+            if ((change & SettingsChangeKind.DesktopPetSize) != 0)
+                _settings.DesktopPetSizePercent = (int)Math.Round(DesktopPetSizeSlider.Value);
             if ((change & SettingsChangeKind.Theme) != 0)
             {
                 _settings.ThemeMode = AppThemeCatalog.Normalize(ThemeCombo.SelectedItem?.ToString());
@@ -658,6 +664,7 @@ public partial class SettingsWindow : Window
     {
         SyncStopwatchTextSizeControl();
         TextSizeValueText.Text = $"{Math.Round(TextSizeSlider.Value):0} px";
+        DesktopPetSizeValueText.Text = $"{_settings.DesktopPetSizePercent}%";
         BorderWidthValueText.Text = $"{Math.Round(BorderWidthSlider.Value):0} px";
         BackgroundOpacityValueText.Text = $"{Math.Round(BackgroundOpacitySlider.Value):0}%";
         InactiveSeparatedOpacityValueText.Text = $"{Math.Round(InactiveSeparatedOpacitySlider.Value):0}%";

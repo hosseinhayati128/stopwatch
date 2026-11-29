@@ -27,7 +27,7 @@ internal sealed partial class DesktopPetWindow : Window
     private const uint EnterSizeMove = 0x0231;
     private const uint ExitSizeMove = 0x0232;
     private const uint DpiChanged = 0x02E0;
-    private static readonly Size DisplaySize = new(96, 96);
+    private const double DefaultDisplaySide = 96;
     private static readonly Uri AssetRoot = new("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/");
     private static readonly JsonSerializerOptions ManifestOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
@@ -53,7 +53,7 @@ internal sealed partial class DesktopPetWindow : Window
     private readonly Dictionary<string, SpriteAnimation> _animations;
     private readonly Dictionary<string, string> _eventReactions;
     private readonly string? _dragAnimation;
-    private readonly Point? _dragGrip;
+    private readonly Point? _relativeDragGrip;
     private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
     private readonly DispatcherTimer _frameTimer = new();
     private readonly DispatcherTimer _positionTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -81,7 +81,9 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal event Action<DesktopPetPosition>? PositionDropped;
 
-    internal DesktopPetWindow(DesktopPetPosition? savedPosition)
+    private Size DisplaySize => new(Width, Height);
+
+    internal DesktopPetWindow(DesktopPetPosition? savedPosition, int sizePercent)
     {
         using var manifest = AssetLoader.Open(new Uri(AssetRoot, "pet.json"));
         var pack = JsonSerializer.Deserialize<SpritePack>(manifest, ManifestOptions)
@@ -97,10 +99,10 @@ internal sealed partial class DesktopPetWindow : Window
             if (pack.DragAnchor is [var gripX, var gripY] && pack.FrameSize is [var frameWidth, var frameHeight]
                 && gripX >= 0 && gripX < frameWidth && gripY >= 0 && gripY < frameHeight)
             {
-                var scale = Math.Min(DisplaySize.Width / frameWidth, DisplaySize.Height / frameHeight);
-                _dragGrip = new Point(
-                    (DisplaySize.Width - frameWidth * scale) / 2 + gripX * scale,
-                    (DisplaySize.Height - frameHeight * scale) / 2 + gripY * scale);
+                var scale = 1d / Math.Max(frameWidth, frameHeight);
+                _relativeDragGrip = new Point(
+                    (1 - frameWidth * scale) / 2 + gripX * scale,
+                    (1 - frameHeight * scale) / 2 + gripY * scale);
             }
         }
         if (pack.IdleSleep is { AfterMs: > 0 } sleep && !string.IsNullOrEmpty(sleep.Animation)
@@ -124,8 +126,7 @@ internal sealed partial class DesktopPetWindow : Window
         _lookFrames = pack.LookDirections?.Select(frame => CropFrame(frame.X, frame.Y, pack.FrameSize)).ToArray() ?? [];
 
         Title = "Luffy";
-        Width = DisplaySize.Width;
-        Height = DisplaySize.Height;
+        SetDisplaySize(sizePercent);
         CanResize = false;
         SystemDecorations = SystemDecorations.None;
         Background = Brushes.Transparent;
@@ -135,6 +136,8 @@ internal sealed partial class DesktopPetWindow : Window
         ShowActivated = false;
         ShowInTaskbar = false;
         Content = new Border { Background = Brushes.Transparent, Child = _sprite };
+        _sprite.SizeChanged += (_, _) => UpdateSpriteSampling();
+        ScalingChanged += (_, _) => UpdateSpriteSampling();
         AutomationProperties.SetName(this, "Luffy desktop pet");
         WindowsTopmostGuard.Attach(this);
 
@@ -185,10 +188,33 @@ internal sealed partial class DesktopPetWindow : Window
         SourceRect = new PixelRect(x, y, size[0], size[1])
     };
 
+    private void UpdateSpriteSampling()
+    {
+        if (_sprite.Source is not CroppedBitmap frame) return;
+
+        var size = _sprite.Bounds.Size;
+        double pixelScale = RenderScaling * Math.Min(
+            size.Width / frame.SourceRect.Width, size.Height / frame.SourceRect.Height);
+        RenderOptions.SetBitmapInterpolationMode(_sprite,
+            pixelScale > 1 ? BitmapInterpolationMode.None : BitmapInterpolationMode.Unspecified);
+    }
+
     internal void SetCaptureAffinity(bool hideFromCapture)
     {
         if (TryGetPlatformHandle()?.Handle is { } handle)
             PlatformServices.WindowOverlay.SetCaptureAffinity(handle, hideFromCapture);
+    }
+
+    internal void SetDisplaySize(int sizePercent)
+    {
+        double side = DefaultDisplaySide * sizePercent / AppSettings.DefaultDesktopPetSizePercent;
+        if (Width == side && Height == side) return;
+
+        bool restorePosition = IsVisible && !_nativeDragOrigin.HasValue;
+        if (restorePosition) RememberDraggedPosition();
+        Width = side;
+        Height = side;
+        if (restorePosition) RestorePosition();
     }
 
     internal void SetWorking(bool working)
@@ -280,7 +306,7 @@ internal sealed partial class DesktopPetWindow : Window
         // Win32 reports its move lifetime through the window hook. X11 uses position changes.
         bool nativeWindowsDrag = OperatingSystem.IsWindows();
         _dragMoved = !nativeWindowsDrag;
-        _pinNativeDrag = nativeWindowsDrag && e.Pointer.Type == PointerType.Mouse && _dragGrip.HasValue;
+        _pinNativeDrag = nativeWindowsDrag && e.Pointer.Type == PointerType.Mouse && _relativeDragGrip.HasValue;
         e.Pointer.Capture(null);
         BeginMoveDrag(press);
         e.Handled = true;
@@ -336,8 +362,8 @@ internal sealed partial class DesktopPetWindow : Window
 
     private PixelPoint? PositionAtDragGrip(PixelPoint cursor)
     {
-        if (_dragGrip is not { } grip) return null;
-        var onScreen = this.PointToScreen(grip);
+        if (_relativeDragGrip is not { } grip) return null;
+        var onScreen = this.PointToScreen(new Point(grip.X * ClientSize.Width, grip.Y * ClientSize.Height));
         var position = Position;
         return new PixelPoint(position.X + cursor.X - onScreen.X, position.Y + cursor.Y - onScreen.Y);
     }

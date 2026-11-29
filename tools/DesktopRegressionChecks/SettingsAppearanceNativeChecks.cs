@@ -34,6 +34,10 @@ internal static class SettingsAppearanceNativeChecks
         try
         {
             Require(window.GetVisualDescendants().OfType<Button>().Any(b=>b.Name=="AppearanceAppTab"),"Appearance sections have not been integrated.");
+            var petSize = Find<Slider>(window, "DesktopPetSizeSlider");
+            Require(petSize.IsVisible && petSize.Bounds.Width > 0, "App & panels must show the Luffy size slider.");
+            petSize.Value = 125;
+            Require(settings.DesktopPetSizePercent == 125, "The Nika Appearance slider must update Luffy's size.");
             int changes=0;Action<SettingsChangeKind> changed=_=>changes++;
             typeof(SettingsWindow).GetEvent("SettingsChanged",Hidden)!.GetAddMethod(true)!.Invoke(window,[changed]);
             var clock=Find<Button>(window,"AppearanceClockTab");clock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));ClockOverlayChecks.Pump(30);

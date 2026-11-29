@@ -223,8 +223,18 @@ namespace StopwatchOverlay
         public int TodoOverlayLeft { get; set; }
         public int TodoOverlayTop { get; set; }
 
+        public const int MinimumDesktopPetSizePercent = 50;
+        public const int MaximumDesktopPetSizePercent = 200;
+        public const int DefaultDesktopPetSizePercent = 100;
+        private int _desktopPetSizePercent = DefaultDesktopPetSizePercent;
+
         public bool DesktopPetVisible { get; set; }
         public DesktopPetPosition? DesktopPetPosition { get; set; }
+        public int DesktopPetSizePercent
+        {
+            get => _desktopPetSizePercent;
+            set => _desktopPetSizePercent = Math.Clamp(value, MinimumDesktopPetSizePercent, MaximumDesktopPetSizePercent);
+        }
 
         // Options
         public bool AutoStart { get; set; } = false;
