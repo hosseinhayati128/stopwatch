@@ -5,19 +5,31 @@ namespace StopwatchOverlay.Desktop.Views;
 
 internal sealed partial class DesktopPetWindow
 {
-    private sealed record IdleSleep(string Animation, int AfterMs);
+    private sealed record IdleSleep(string Animation, int AfterMs, string? WakeAnimation = null);
 
     private readonly IdleSleep? _idleSleep;
     private long _lastActivityAt;
+    private bool _isWaking;
 
     private bool IsSleeping => _animationName == _idleSleep?.Animation;
 
     private void RememberPetActivity() => _lastActivityAt = Stopwatch.GetTimestamp();
 
-    private void WakePet()
+    private void WakePet(bool animate = false)
     {
-        if (IsSleeping) Play(_restingAnimation);
-        else RememberPetActivity();
+        if (animate && IsSleeping && _idleSleep?.WakeAnimation is { } wake)
+        {
+            Play(wake);
+            _isWaking = true;
+        }
+        else if (IsSleeping || (_isWaking && !animate))
+        {
+            Play(_restingAnimation);
+        }
+        else
+        {
+            RememberPetActivity();
+        }
     }
 
     private void UpdateIdleSleep(Point? pointer)
@@ -25,10 +37,10 @@ internal sealed partial class DesktopPetWindow
         if (_idleSleep is not { } sleep || !IsVisible || _restingAnimation != Idle) return;
 
         double distance = IsSleeping ? LookEnterDistance : LookExitDistance;
-        if ((pointer is { } point && IsCursorNearPet(point, distance))
-            || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true)
+        bool interacting = _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true;
+        if (interacting || (pointer is { } point && IsCursorNearPet(point, distance)))
         {
-            WakePet();
+            WakePet(animate: !interacting);
             return;
         }
 

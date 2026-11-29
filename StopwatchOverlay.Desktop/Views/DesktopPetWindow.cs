@@ -107,6 +107,11 @@ internal sealed partial class DesktopPetWindow : Window
             && sleep.Animation != Idle && sleep.Animation != Working && sleep.Animation != _dragAnimation
             && _animations.TryGetValue(sleep.Animation, out var sleepClip) && sleepClip.Loop)
         {
+            if (sleep.WakeAnimation is { } wake && (wake.Length == 0
+                || !_animations.TryGetValue(wake, out var wakeClip) || wakeClip.Loop || wakeClip.Frames.Length == 0))
+            {
+                sleep = sleep with { WakeAnimation = null };
+            }
             _idleSleep = sleep;
         }
         foreach (var animation in _animations.Values)
@@ -191,7 +196,8 @@ internal sealed partial class DesktopPetWindow : Window
         string next = working ? Working : Idle;
         if (_restingAnimation == next) return;
         _restingAnimation = next;
-        if (_animations[_animationName].Loop && _animationName != RestingLoop) Play(RestingLoop);
+        if ((_animations[_animationName].Loop || (working && _isWaking)) && _animationName != RestingLoop)
+            Play(RestingLoop);
     }
 
     internal void Celebrate()
@@ -228,6 +234,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void Play(string animation)
     {
+        _isWaking = false;
         if (_animationName != animation) RememberPetActivity();
         _animationName = animation;
         if (animation != Idle) _lookIndex = -1;

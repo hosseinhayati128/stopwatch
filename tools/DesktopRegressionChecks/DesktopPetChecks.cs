@@ -199,11 +199,21 @@ internal static class DesktopPetChecks
             "Luffy must doze in place after a minute away from the cursor.");
         Require(((Avalonia.Threading.DispatcherTimer)GetField(pet, "_lookTimer")!).IsEnabled,
             "Sleeping Luffy must still watch for a nearby cursor.");
-        Call(pet, "AdvanceFrame");
-        Call(pet, "AdvanceFrame");
+        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
         Require(Animation(pet) == "sleep", "The sleeping pose must loop until a wake trigger arrives.");
         Call(pet, "UpdateIdleSleep", near);
-        Require(Animation(pet) == "idle", "A nearby cursor must wake Luffy.");
+        Require(Animation(pet) == "wake" && pet.Position == origin,
+            "A nearby cursor must play Luffy's wake-up animation in place.");
+        Call(pet, "UpdateGlance", near);
+        Require(LookIndex(pet) == -1, "A glance must wait until the wake-up animation finishes.");
+        Call(pet, "AdvanceFrame");
+        Call(pet, "UpdateIdleSleep", near);
+        Require((int)GetField(pet, "_frameIndex")! == 1, "A nearby cursor must not restart the wake-up animation.");
+        for (int frame = 1; frame < 4; frame++) Call(pet, "AdvanceFrame");
+        Require(Animation(pet) == "idle" && pet.Position == origin,
+            "Luffy must return to idle in place after waking.");
+        Call(pet, "UpdateGlance", near);
+        Require(LookIndex(pet) >= 0, "Luffy must be able to glance after waking.");
         Call(pet, "UpdateIdleSleep", far);
         Require(Animation(pet) == "idle", "Waking must restart the inactivity delay.");
 
@@ -220,10 +230,19 @@ internal static class DesktopPetChecks
 
         AgeIdle(61);
         Call(pet, "UpdateIdleSleep", far);
+        Call(pet, "UpdateIdleSleep", near);
+        Call(pet, "SetWorking", true);
+        Require(Animation(pet) == "working", "Starting a timer must interrupt the wake-up animation.");
+        Call(pet, "SetWorking", false);
+
+        AgeIdle(61);
+        Call(pet, "UpdateIdleSleep", far);
+        Call(pet, "UpdateIdleSleep", near);
         var pointer = new Avalonia.Input.Pointer(4910, PointerType.Mouse, true);
         TodoReorderChecks.Press(pet, pointer, pet);
-        Require(Animation(pet) == "idle", "A press must wake Luffy before a click or drag.");
+        Require(Animation(pet) == "idle", "A press must end the wake-up animation before a click or drag.");
         TodoReorderChecks.Release(pet, pointer, pet, new Point(48, 48));
+        Require(Animation(pet) == "greet", "A click during wake-up must still greet immediately.");
         for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
         Require(Animation(pet) == "idle", "Luffy must return to idle after greeting on wake.");
     }
