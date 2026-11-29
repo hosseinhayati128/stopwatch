@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -34,7 +35,8 @@ internal sealed partial class DesktopPetWindow : Window
     private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
-        int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0);
+        int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0,
+        int PlaceAfterStillMs = 0);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -64,6 +66,9 @@ internal sealed partial class DesktopPetWindow : Window
     private PixelPoint? _savedPosition;
     private PixelPoint? _pendingDrop;
     private PixelPoint? _nativeDragOrigin;
+    private readonly int _placeAfterStillMs;
+    private PixelPoint _lastDragPosition;
+    private long _lastDragMotion;
     private Point _pressPoint;
     private PointerPressedEventArgs? _dragPress;
     private bool _dragMoved;
@@ -92,6 +97,9 @@ internal sealed partial class DesktopPetWindow : Window
         _atlas = new Bitmap(sprites);
         _animations = pack.Animations;
         _eventReactions = pack.EventReactions ?? [];
+        if (pack.PlaceAfterStillMs > 0 && _eventReactions.TryGetValue("pet.placed", out var placed)
+            && placed != null && _animations.TryGetValue(placed, out var placeClip) && !placeClip.Loop)
+            _placeAfterStillMs = pack.PlaceAfterStillMs;
         if (!string.IsNullOrEmpty(pack.DragAnimation)
             && _animations.TryGetValue(pack.DragAnimation, out var dragClip) && dragClip.Loop)
         {
@@ -155,7 +163,11 @@ internal sealed partial class DesktopPetWindow : Window
         {
             if (!_dragMoved || _placing) return;
             _pendingDrop = Position;
-            if (_nativeDragOrigin.HasValue) return;
+            if (_nativeDragOrigin.HasValue)
+            {
+                TrackDragMotion(Position);
+                return;
+            }
             _positionTimer.Stop();
             _positionTimer.Start();
         };
@@ -327,6 +339,8 @@ internal sealed partial class DesktopPetWindow : Window
             _nativeDragOrigin = Position;
             _dragMoved = true;
             AlignDragWindow();
+            _lastDragPosition = Position;
+            _lastDragMotion = Stopwatch.GetTimestamp();
             if (_dragAnimation is { } held && _animationName != Celebration) Play(held);
         }
         else if (message == Moving && lParam != 0 && ReadDragTarget() is { } target)
@@ -336,6 +350,7 @@ internal sealed partial class DesktopPetWindow : Window
             rectangle.Bottom += target.Y - rectangle.Top;
             rectangle.Left = target.X;
             rectangle.Top = target.Y;
+            TrackDragMotion(target);
             Marshal.StructureToPtr(rectangle, lParam, false);
             handled = true;
             return 1;
@@ -352,10 +367,22 @@ internal sealed partial class DesktopPetWindow : Window
             var drop = Position;
             _pendingDrop = drop == origin ? null : drop;
             RememberDraggedPosition();
-            if (Position != origin) PlayEventReaction("pet.dropped");
+            if (Position != origin)
+            {
+                bool gentlyPlaced = _placeAfterStillMs > 0
+                    && Stopwatch.GetElapsedTime(_lastDragMotion).TotalMilliseconds >= _placeAfterStillMs;
+                PlayEventReaction(gentlyPlaced ? "pet.placed" : "pet.dropped");
+            }
             if (_animationName == _dragAnimation) Play(_restingAnimation);
         }
         return 0;
+    }
+
+    private void TrackDragMotion(PixelPoint position)
+    {
+        if (position == _lastDragPosition) return;
+        _lastDragPosition = position;
+        _lastDragMotion = Stopwatch.GetTimestamp();
     }
 
     private void AlignDragWindow()

@@ -360,19 +360,27 @@ internal static class DesktopPetChecks
         pet.Position = (PixelPoint)pinned!;
         Call(pet, "AdvanceFrame");
         Require(pet.PointToScreen(grip) == cursor, "The Hoy wave must keep the vest grip under the cursor.");
-        ClockOverlayChecks.Pump(260);
+        ClockOverlayChecks.Pump(450);
         Require(Animation(pet) == "held" && settings.DesktopPetPosition == before,
             "Pausing in a native move must hold the pose and wait to save the drop.");
         Call(pet, "SetWorking", true);
         Require(Animation(pet) == "held", "A timer changing state must not interrupt the held pose.");
         SendMessage(handle, exitSizeMove, 0, 0);
         Require(sprite.RenderTransform == null, "The drop must clear the held rotation before landing.");
-        Require(Animation(pet) == "land" && pet.Position == drop
+        Require(Animation(pet) == "place" && pet.Position == drop
             && settings.DesktopPetPosition == new DesktopPetPosition(drop.X, drop.Y),
-            "Releasing after a move must save the final position and play the landing there.");
-        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
+            "Holding still before release must play the gentle placement at the saved drop point.");
+        for (int frame = 0; frame < 3; frame++) Call(pet, "AdvanceFrame");
         Require(Animation(pet) == "working", "The landing must return to the latest timer state.");
         Call(pet, "SetWorking", false);
+
+        SendMessage(handle, enterSizeMove, 0, 0);
+        ClockOverlayChecks.Pump(450);
+        drop = new PixelPoint(drop.X + 10, drop.Y);
+        pet.Position = drop;
+        SendMessage(handle, exitSizeMove, 0, 0);
+        Require(Animation(pet) == "land", "Moving again before release must restore the lively landing.");
+        for (int frame = 0; frame < 4; frame++) Call(pet, "AdvanceFrame");
 
         SendMessage(handle, enterSizeMove, 0, 0);
         pet.Position = origin;
