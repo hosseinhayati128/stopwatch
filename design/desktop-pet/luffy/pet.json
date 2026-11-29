@@ -379,6 +379,7 @@
     "pet.dropped": "land"
   },
   "drag_animation": "held",
+  "drag_sway_degrees": 4,
   "drag_anchor": [
     180,
     42

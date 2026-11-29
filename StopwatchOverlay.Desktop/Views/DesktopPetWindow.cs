@@ -34,7 +34,7 @@ internal sealed partial class DesktopPetWindow : Window
     private sealed record SpritePack(string SpriteSheet, int[] FrameSize,
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
-        int[]? DragAnchor = null, IdleSleep? IdleSleep = null);
+        int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -103,6 +103,11 @@ internal sealed partial class DesktopPetWindow : Window
                 _relativeDragGrip = new Point(
                     (1 - frameWidth * scale) / 2 + gripX * scale,
                     (1 - frameHeight * scale) / 2 + gripY * scale);
+                if (pack.DragSwayDegrees is > 0 and <= 45)
+                {
+                    _dragSwayDegrees = pack.DragSwayDegrees;
+                    _sprite.RenderTransformOrigin = new RelativePoint(_relativeDragGrip.Value, RelativeUnit.Relative);
+                }
             }
         }
         if (pack.IdleSleep is { AfterMs: > 0 } sleep && !string.IsNullOrEmpty(sleep.Animation)
@@ -143,6 +148,7 @@ internal sealed partial class DesktopPetWindow : Window
 
         if (savedPosition != null) _savedPosition = new PixelPoint(savedPosition.X, savedPosition.Y);
         _frameTimer.Tick += (_, _) => AdvanceFrame();
+        _dragSwayTimer.Tick += (_, _) => SampleDragSway();
         _lookTimer.Tick += (_, _) => SampleCursor();
         _positionTimer.Tick += (_, _) => RememberDraggedPosition();
         PositionChanged += (_, _) =>
@@ -172,6 +178,7 @@ internal sealed partial class DesktopPetWindow : Window
         {
             Screens.Changed -= OnScreensChanged;
             _frameTimer.Stop();
+            _dragSwayTimer.Stop();
             _lookTimer.Stop();
             _positionTimer.Stop();
             _sprite.Source = null;
@@ -263,6 +270,7 @@ internal sealed partial class DesktopPetWindow : Window
         _isWaking = false;
         if (_animationName != animation) RememberPetActivity();
         _animationName = animation;
+        RefreshDragSway();
         if (animation != Idle) _lookIndex = -1;
         _frameIndex = 0;
         PresentFrame();

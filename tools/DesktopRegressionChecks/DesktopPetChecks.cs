@@ -342,6 +342,19 @@ internal static class DesktopPetChecks
         SendMessage(handle, enterSizeMove, 0, 0);
         Require(Animation(pet) == "held" && LookIndex(pet) == -1,
             "Starting a native drag must lift Luffy into the held pose.");
+        var sprite = (Image)GetField(pet, "_sprite")!;
+        var sway = sprite.RenderTransform as RotateTransform
+            ?? throw new Exception("The held pose must rotate about the vest.");
+        int x = (int)GetField(pet, "_lastSwayX")!;
+        long sample = (long)GetField(pet, "_lastSwaySample")!;
+        long step = Stopwatch.Frequency / 10;
+        Call(pet, "UpdateDragSway", x + 600, sample + step);
+        Require(sway.Angle is > 1 and <= 4 && sprite.PointToScreen(grip) == gripOnScreen,
+            "Dragging right must swing the feet left while the vest stays pinned.");
+        Call(pet, "UpdateDragSway", x - 600, sample + step * 2);
+        Require(sway.Angle is < -1 and >= -4, "Reversing direction must reverse the sway.");
+        Call(pet, "UpdateDragSway", x - 600, sample + Stopwatch.Frequency);
+        Require(sway.Angle == 0, "The held pose must settle when the grip stops moving.");
         var pinned = Call(pet, "PositionAtDragGrip", cursor);
         Require(Equals(pinned, drop), "The drag position must put the vest grip at the cursor.");
         pet.Position = (PixelPoint)pinned!;
@@ -353,6 +366,7 @@ internal static class DesktopPetChecks
         Call(pet, "SetWorking", true);
         Require(Animation(pet) == "held", "A timer changing state must not interrupt the held pose.");
         SendMessage(handle, exitSizeMove, 0, 0);
+        Require(sprite.RenderTransform == null, "The drop must clear the held rotation before landing.");
         Require(Animation(pet) == "land" && pet.Position == drop
             && settings.DesktopPetPosition == new DesktopPetPosition(drop.X, drop.Y),
             "Releasing after a move must save the final position and play the landing there.");
