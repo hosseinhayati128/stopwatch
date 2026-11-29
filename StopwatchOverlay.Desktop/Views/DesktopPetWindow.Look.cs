@@ -19,7 +19,7 @@ internal sealed partial class DesktopPetWindow
     private void RefreshLookTimer()
     {
         bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
-        if (OperatingSystem.IsWindows() && IsVisible && (watchingIdle || IsSleeping))
+        if (OperatingSystem.IsWindows() && IsVisible && (watchingIdle || _isFidgeting || IsSleeping))
             _lookTimer.Start();
         else
             _lookTimer.Stop();
