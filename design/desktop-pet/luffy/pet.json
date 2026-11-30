@@ -11,6 +11,73 @@
     226
   ],
   "animations": {
+    "clock_grab": {
+      "loop": false,
+      "frames": [
+        {"x": 2304, "y": 1536, "duration_ms": 240},
+        {"x": 2560, "y": 1536, "duration_ms": 230},
+        {"x": 2816, "y": 1536, "duration_ms": 720},
+        {"x": 3072, "y": 1536, "duration_ms": 270},
+        {"x": 3328, "y": 1536, "duration_ms": 440},
+        {"x": 3584, "y": 1536, "duration_ms": 600}
+      ]
+    },
+    "fake_nap": {
+      "loop": false,
+      "frames": [
+        {"x": 1024, "y": 1536, "duration_ms": 300},
+        {"x": 1280, "y": 1536, "duration_ms": 250},
+        {"x": 1536, "y": 1536, "duration_ms": 1550},
+        {"x": 1792, "y": 1536, "duration_ms": 1100},
+        {"x": 2048, "y": 1536, "duration_ms": 800}
+      ]
+    },
+    "tuck_note": {
+      "loop": false,
+      "frames": [
+        {"x": 1792, "y": 1280, "duration_ms": 260},
+        {"x": 2048, "y": 1280, "duration_ms": 230},
+        {"x": 2304, "y": 1280, "duration_ms": 1100},
+        {"x": 2560, "y": 1280, "duration_ms": 650},
+        {"x": 2816, "y": 1280, "duration_ms": 550},
+        {"x": 3072, "y": 1280, "duration_ms": 450},
+        {"x": 3328, "y": 1280, "duration_ms": 750}
+      ]
+    },
+    "thinking": {
+      "loop": true,
+      "frames": [
+        {"x": 2816, "y": 1024, "duration_ms": 950},
+        {"x": 3072, "y": 1024, "duration_ms": 550},
+        {"x": 3328, "y": 1024, "duration_ms": 950},
+        {"x": 3072, "y": 1024, "duration_ms": 550},
+        {"x": 2816, "y": 1024, "duration_ms": 800},
+        {"x": 3072, "y": 1024, "duration_ms": 500},
+        {"x": 768, "y": 1280, "duration_ms": 1000},
+        {"x": 1024, "y": 1280, "duration_ms": 1600},
+        {"x": 1280, "y": 1280, "duration_ms": 1900},
+        {"x": 1536, "y": 1280, "duration_ms": 1150},
+        {"x": 3072, "y": 1024, "duration_ms": 650}
+      ]
+    },
+    "resume_hop": {
+      "loop": false,
+      "frames": [
+        {"x": 1280, "y": 1024, "duration_ms": 140},
+        {"x": 1536, "y": 1024, "duration_ms": 140},
+        {"x": 1792, "y": 1024, "duration_ms": 140},
+        {"x": 2048, "y": 1024, "duration_ms": 140},
+        {"x": 2304, "y": 1024, "duration_ms": 280}
+      ]
+    },
+    "ready_to_work": {
+      "loop": false,
+      "frames": [
+        {"x": 3584, "y": 512, "duration_ms": 155},
+        {"x": 3840, "y": 512, "duration_ms": 350},
+        {"x": 4096, "y": 512, "duration_ms": 240}
+      ]
+    },
     "eager_step": {
       "loop": false,
       "frames": [
@@ -1054,6 +1121,11 @@
     "laugh"
   ],
   "event_reactions": {
+    "timer.switched": "clock_grab",
+    "review.snoozed": "fake_nap",
+    "note.saved": "tuck_note",
+    "timer.resumed": "resume_hop",
+    "timer.started": "ready_to_work",
     "todo.created": "eager_step",
     "tools.opened_above": "glance_up",
     "tools.opened_below": "glance_down",

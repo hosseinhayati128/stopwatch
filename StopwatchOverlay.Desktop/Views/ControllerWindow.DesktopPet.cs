@@ -32,6 +32,7 @@ public partial class ControllerWindow
             pet.Closed += (_, _) => _desktopPet = null;
             _desktopPet = pet;
             UpdateDesktopPetTimerState();
+            pet.SetActivityReviewOpen(_timerCommandDialog is PeriodicReviewWindow { IsVisible: true });
             pet.Show();
             pet.SetCaptureAffinity(_settings.HideOverlayFromCapture);
         }

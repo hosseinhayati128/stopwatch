@@ -289,20 +289,23 @@ public static partial class TelegramNotesSync
         NoteType type,
         string text,
         DateTime? timestamp = null)
+        => TryDispatchNoteInBackground(settings, type, text, timestamp);
+
+    internal static bool TryDispatchNoteInBackground(AppSettings settings, NoteType type, string text, DateTime? timestamp)
     {
-        if (settings == null) return;
-        if (!settings.TelegramEnabled ||
+        if (settings == null || !settings.TelegramEnabled ||
             string.IsNullOrWhiteSpace(settings.TelegramBotToken) ||
             string.IsNullOrWhiteSpace(settings.TelegramChatId))
         {
-            return;
+            return false;
         }
 
         DateTime time = timestamp ?? DateTime.Now;
         // 1. Enqueue to persistent disk outbox FIRST so offline notes are never lost
         settings = SnapshotTelegramSettings(settings);
         var destination = ResolveDestination(settings, type);
-        TelegramOutboxStore.Enqueue(type, text, time, GetBotIdentity(settings), GetTodoVaultKey(settings), destination.targetChatId, destination.messageThreadId);
+        TelegramOutboxStore.Enqueue(type, text, time, out bool persisted, GetBotIdentity(settings), GetTodoVaultKey(settings), destination.targetChatId, destination.messageThreadId);
+        if (!persisted) return false;
 
         // 2. Trigger asynchronous outbox flush
         Task.Run(async () =>
@@ -316,6 +319,7 @@ public static partial class TelegramNotesSync
                 CrashLogger.LogRecoverable(ex, "TelegramNotesSync.DispatchNoteInBackground");
             }
         });
+        return true;
     }
 
     private static readonly System.Threading.SemaphoreSlim FlushGate = new(1, 1);

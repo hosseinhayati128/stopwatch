@@ -24,14 +24,21 @@ public partial class ControllerWindow
 
     private bool StartBehaviorTimer(TimerSession timer)
     {
+        bool resuming = TimerRailItemViewModel.StateOf(timer) == "Paused";
         var now = DateTime.UtcNow;
         if (timer.Mode == 2 && !PrepareCountdown(timer, now)) return false;
         DateTime? pauseStart = timer.LastPauseUtc;
         timer.LastPauseUtc = null;
         _behaviorRunStarts[timer.Id] = timer.Elapsed;
+        bool firstRunningTimer = !_timerManager.Sessions.Any(session => session.IsRunning);
         timer.IsRunning = true;
         timer.Stopwatch.Start();
         timer.LastCountdownUpdateUtc = now;
+        if ((firstRunningTimer || resuming) && _desktopPet is { } pet)
+        {
+            pet.SetWorking(true);
+            pet.PlayEventReaction(resuming ? "timer.resumed" : "timer.started");
+        }
         if (timer.Mode == 0 && pauseStart is { } pausedAt)
             ShowBehaviorFocusPrompt(timer, pausedAt, now);
         return true;

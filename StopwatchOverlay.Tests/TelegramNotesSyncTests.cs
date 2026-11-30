@@ -48,6 +48,15 @@ public class TelegramNotesSyncTests : IDisposable
     }
 
     [Fact]
+    public void TelegramOnlyNoteIsNotAcknowledgedWhenOutboxCannotBeWritten()
+    {
+        File.WriteAllText(_tempOutboxPath, "");
+        TelegramOutboxStore.SetCustomFilePath(Path.Combine(_tempOutboxPath, "outbox.json"));
+        var settings = new AppSettings { TelegramEnabled = true, TelegramBotToken = "123:fixture", TelegramChatId = "456" };
+        Assert.False(TelegramNotesSync.TryDispatchNoteInBackground(settings, NoteType.Note, "Quick note", DateTime.Now));
+    }
+
+    [Fact]
     public async Task DeleteTodo_UsesOnlyTheTelegramTargetReviewedByTheUser()
     {
         var vault = Directory.CreateTempSubdirectory("delete-todo-");

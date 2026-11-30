@@ -72,6 +72,7 @@ public partial class ControllerWindow : Window
         };
 
         _settings = previewSettings ?? SettingsStore.Load();
+        _timerManager.SelectionChanged += () => _desktopPet?.PlayEventReaction("timer.switched");
         ApplyControllerTheme();
         SizeChanged += (_, _) => UpdateControllerLayout();
         if(!_previewMode)Screens.Changed += OverlayScreensChanged;
@@ -175,6 +176,13 @@ public partial class ControllerWindow : Window
         entry.TodoSavedLocally += overlay.ShowSaveResult;
         entry.TodoSavedLocally += _ => _desktopPet?.PlayEventReaction("todo.created");
         entry.Closed += (_, _) => overlay.ReloadTodos();
+        return entry;
+    }
+
+    private NoteEntryWindow CreateQuickNoteEntry()
+    {
+        var entry = new NoteEntryWindow(NoteType.Note, _settings);
+        entry.QuickNoteSaved += () => _desktopPet?.PlayEventReaction("note.saved");
         return entry;
     }
 
@@ -389,7 +397,7 @@ public partial class ControllerWindow : Window
                 Window? noteWindow = noteAction switch
                 {
                     NoteCommandAction.AddTodo => CreateTodoEntry(),
-                    NoteCommandAction.AddNote => new NoteEntryWindow(NoteType.Note, _settings),
+                    NoteCommandAction.AddNote => CreateQuickNoteEntry(),
                     NoteCommandAction.AddReminder => new NoteEntryWindow(NoteType.Reminder, _settings),
                     NoteCommandAction.ViewNotes => CreateNotesViewer(),
                     _ => null

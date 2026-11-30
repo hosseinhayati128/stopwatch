@@ -77,7 +77,11 @@ public partial class ControllerWindow
                     if (_isExiting || !ReferenceEquals(service, _periodicReviewService)) return;
                     if (result == PeriodicReviewPromptResult.Accepted) _ = OpenPeriodicReviewAsync(start, end);
                     else if (result == PeriodicReviewPromptResult.Skipped) service.OnPromptSkipped();
-                    else service.OnPromptIgnored();
+                    else
+                    {
+                        service.OnPromptIgnored();
+                        _desktopPet?.PlayEventReaction("review.snoozed");
+                    }
                 }, settings: _settings);
             _periodicReviewPrompt = prompt;
             prompt.Show();

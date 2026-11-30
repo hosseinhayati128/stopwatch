@@ -22,6 +22,7 @@ internal sealed partial class DesktopPetWindow : Window
 {
     private const string Idle = "idle";
     private const string Working = "working";
+    private const string Thinking = "thinking";
     private const string Greet = "greet";
     private const string Celebration = "celebrate";
     private const uint Moving = 0x0216;
@@ -61,6 +62,7 @@ internal sealed partial class DesktopPetWindow : Window
     private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
     private readonly DispatcherTimer _frameTimer = new();
     private readonly DispatcherTimer _positionTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private bool _activityReviewOpen;
     private string _restingAnimation = Idle;
     private string _animationName = Idle;
     private int _frameIndex;
@@ -82,6 +84,7 @@ internal sealed partial class DesktopPetWindow : Window
         get
         {
             if (_nativeDragOrigin.HasValue && _dragAnimation is { } held) return held;
+            if (_activityReviewOpen) return Thinking;
             return _restingAnimation == Idle && IsSleeping ? _animationName : _restingAnimation;
         }
     }
@@ -255,6 +258,14 @@ internal sealed partial class DesktopPetWindow : Window
         if (restorePosition) RestorePosition();
     }
 
+    internal void SetActivityReviewOpen(bool open)
+    {
+        if (_activityReviewOpen == open) return;
+        _activityReviewOpen = open;
+        if (_nativeDragOrigin.HasValue || _dragMoved) return;
+        if (open || _animationName == Thinking) Play(RestingLoop);
+    }
+
     internal void SetWorking(bool working)
     {
         string next = working ? Working : Idle;
@@ -281,10 +292,14 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void PlayEventReaction(string eventName)
     {
-        bool acknowledgingTodo = _animationName == _eventReactions.GetValueOrDefault("todo.created");
-        bool leavingBreak = eventName == "todo.created" && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !_isToolGlance && !acknowledgingTodo && !leavingBreak)
-            || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
+        bool acknowledgingSave = _animationName == _eventReactions.GetValueOrDefault("todo.created")
+            || _animationName == _eventReactions.GetValueOrDefault("note.saved");
+        bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
+            || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
+        bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
+        bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
+        if ((!_animations[_animationName].Loop && !_isFidgeting && !_isToolGlance && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer)
+            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
         {
@@ -414,7 +429,7 @@ internal sealed partial class DesktopPetWindow : Window
                     && Stopwatch.GetElapsedTime(_lastDragMotion).TotalMilliseconds >= _placeAfterStillMs;
                 PlayEventReaction(gentlyPlaced ? "pet.placed" : "pet.dropped");
             }
-            if (_animationName == _dragAnimation) Play(_restingAnimation);
+            if (_animationName == _dragAnimation) Play(RestingLoop);
         }
         return 0;
     }
@@ -471,7 +486,7 @@ internal sealed partial class DesktopPetWindow : Window
         _dragMoved = false;
         RememberDraggedPosition(preserveRequestedPosition: true);
         RestorePosition();
-        if (_animationName == _dragAnimation) Play(_restingAnimation);
+        if (_animationName == _dragAnimation) Play(RestingLoop);
     }
 
     private void RestorePosition()

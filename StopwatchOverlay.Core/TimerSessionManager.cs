@@ -23,6 +23,7 @@ namespace StopwatchOverlay
 
         public IReadOnlyList<TimerSession> Sessions => _readOnlySessions;
         public TimerSession? Active { get; private set; }
+        public event Action? SelectionChanged;
         public int Count => _sessions.Count;
         public int NextNumber => _nextNumber;
 
@@ -46,7 +47,9 @@ namespace StopwatchOverlay
             if (session == null || !_sessions.Contains(session))
                 return false;
 
+            if (Active == session) return true;
             Active = session;
+            SelectionChanged?.Invoke();
             return true;
         }
 
@@ -65,7 +68,7 @@ namespace StopwatchOverlay
 
             int activeIndex = Active == null ? -1 : _sessions.IndexOf(Active);
             int nextIndex = activeIndex < 0 ? 0 : (activeIndex + 1) % _sessions.Count;
-            Active = _sessions[nextIndex];
+            Activate(_sessions[nextIndex]);
             return Active;
         }
 
