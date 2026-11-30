@@ -693,17 +693,22 @@ internal static class DesktopPetChecks
         try
         {
             Require(review.IsVisible && Animation(pet) == "thinking", "Opening Activity Review must play the thinking pose.");
-            for (int i = 0; i < 6; i++) Call(pet, "AdvanceFrame");
-            Require(Animation(pet) == resting && pet.Position == position, "Thinking must finish once and settle in place.");
+            for (int i = 0; i < 13; i++)
+            {
+                Call(pet, "AdvanceFrame");
+                Require(Animation(pet) == "thinking" && pet.Position == position, "Thinking must loop in place throughout review.");
+            }
+            int previousFrame = (int)GetField(pet, "_frameIndex")!;
             Call(controller, "OpenPeriodicReview");
-            Require(ReferenceEquals(review, GetField(controller, "_timerCommandDialog")) && Animation(pet) == resting,
-                "Focusing the open review must not repeat the reaction.");
+            Require(ReferenceEquals(review, GetField(controller, "_timerCommandDialog")) && (int)GetField(pet, "_frameIndex")! == previousFrame,
+                "Focusing the open review must preserve the current thinking frame.");
         }
         finally
         {
             review.Close();
             ClockOverlayChecks.Pump(50);
         }
+        Require(Animation(pet) == resting && pet.Position == position, "Closing review must restore the current resting loop in place.");
     }
 
     private static object? Call(object target, string name, params object?[] args) =>
