@@ -86,9 +86,10 @@ internal static class DesktopPetChecks
             var timers = (TimerSessionManager)GetField(controller, "_timerManager")!;
             var foreground = timers.Active!;
             var other = timers.Sessions[0];
+            foreground.ResetElapsed();
             var menu = pet.ContextMenu!;
             pet.RaiseEvent(new ContextRequestedEventArgs());
-            var transport = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Resume"));
+            var transport = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Start"));
             transport.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Close();
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
@@ -121,7 +122,9 @@ internal static class DesktopPetChecks
             Require(Animation(pet) == "take_a_breather" && pet.Position == drop,
                 "Pausing the last running timer should let Luffy sit back in place.");
             Call(controller, "ToggleSessionStartPause", other);
-            Require(Animation(pet) == "ready_to_work", "Resuming the first timer must start the ready pose immediately.");
+            Require(Animation(pet) == "resume_hop" && other.IsRunning, "Resume must play the Gear 5 hop immediately.");
+            for (int frame = 0; frame < 5; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "working" && pet.Position == drop, "The hop must finish in place and return to work.");
             Call(controller, "ToggleSessionStartPause", other);
             for (int frame = 0; frame < 6; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle", "Luffy should return to idle after his break.");

@@ -282,10 +282,11 @@ internal sealed partial class DesktopPetWindow : Window
     internal void PlayEventReaction(string eventName)
     {
         bool acknowledgingTodo = _animationName == _eventReactions.GetValueOrDefault("todo.created");
-        bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started");
+        bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
+            || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
         bool leavingBreak = eventName == "todo.created" && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
         if ((!_animations[_animationName].Loop && !_isFidgeting && !_isToolGlance && !acknowledgingTodo && !leavingBreak && !startingTimer)
-            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName != "timer.started")) return;
+            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
         {
