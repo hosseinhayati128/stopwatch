@@ -18,7 +18,6 @@ internal sealed partial class DesktopPetWindow
     private readonly DispatcherTimer _hoverDelay = new();
     private readonly DispatcherTimer _toolRefresh = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool _hideToolsFromCapture;
-    private bool _isToolGlance;
 
     private void InitializeTools(Grid surface)
     {
@@ -41,17 +40,7 @@ internal sealed partial class DesktopPetWindow
             if (surface.IsPointerOver && !_toolsPopup.IsOpen) ShowTools();
             else if (!surface.IsPointerOver && !Tools.IsPointerOver) HideTools();
         };
-        _toolsPopup.Opened += (_, _) =>
-        {
-            ApplyToolCaptureAffinity();
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!_toolsPopup.IsOpen || _animationName != Idle || TopLevel.GetTopLevel(Tools) == null) return;
-                bool above = Tools.PointToScreen(default).Y < surface.PointToScreen(default).Y;
-                PlayEventReaction(above ? "tools.opened_above" : "tools.opened_below");
-                _isToolGlance = _animationName != Idle;
-            }, DispatcherPriority.Loaded);
-        };
+        _toolsPopup.Opened += (_, _) => ApplyToolCaptureAffinity();
         Tools.LayoutUpdated += (_, _) =>
         {
             if (!_toolsPopup.IsOpen || TopLevel.GetTopLevel(Tools) == null) return;

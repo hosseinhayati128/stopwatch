@@ -285,7 +285,7 @@ internal static class DesktopPetChecks
         ClockOverlayChecks.Pump(400);
         Require(popup.IsOpen && panel.PointToScreen(default).Y >= pet.PointToScreen(new Point(0, surface.Bounds.Height)).Y - 1,
             "Hovering Luffy must reveal his strip below his feet.");
-        Require(Animation(pet) == "glance_down", "An idle Luffy must look down toward the toolbar.");
+        Require(Animation(pet) == "idle", "Opening the toolbar below Luffy must preserve his idle animation.");
         var root = TopLevel.GetTopLevel(panel)!;
         RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.LeaveWindow);
         RunningClocksChecks.Pointer(root, panel.FindControl<Button>("Time")!, RawPointerEventType.Move);
@@ -365,7 +365,7 @@ internal static class DesktopPetChecks
         var corner = panel.PointToScreen(new Point(panel.Bounds.Width - 1, panel.Bounds.Height - 1));
         Require(popup.IsOpen && area.Contains(panel.PointToScreen(default)) && area.Contains(corner) && corner.Y <= pet.Position.Y,
             "The hover strip must fit above Luffy at the bottom-right corner.");
-        Require(Animation(pet) == "glance_up", "An idle Luffy must look up toward a flipped toolbar.");
+        Require(Animation(pet) == "idle", "Opening the toolbar above Luffy must preserve his idle animation.");
         RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.LeaveWindow);
         var timeButton = panel.FindControl<Button>("Time")!;
         var buttonY = timeButton.PointToScreen(default).Y;
