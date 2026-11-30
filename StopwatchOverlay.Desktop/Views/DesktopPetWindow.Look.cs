@@ -15,11 +15,20 @@ internal sealed partial class DesktopPetWindow
     private readonly DispatcherTimer _lookTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly CroppedBitmap[] _lookFrames;
     private int _lookIndex = -1;
+    private nint _x11Display;
+    private nuint _x11Root;
+
+    private void OpenCursorDisplay()
+    {
+        if (!OperatingSystem.IsLinux() || TryGetPlatformHandle()?.HandleDescriptor != "XID") return;
+        _x11Display = XOpenDisplay(0);
+        if (_x11Display != 0) _x11Root = XDefaultRootWindow(_x11Display);
+    }
 
     private void RefreshLookTimer()
     {
         bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
-        if (OperatingSystem.IsWindows() && IsVisible && (watchingIdle || _isFidgeting || IsSleeping))
+        if (IsVisible && (watchingIdle || _isFidgeting || IsSleeping))
             _lookTimer.Start();
         else
             _lookTimer.Stop();
@@ -27,9 +36,12 @@ internal sealed partial class DesktopPetWindow
 
     private void SampleCursor()
     {
-        Point? pointer = GetCursorPos(out var cursor)
-            ? this.PointToClient(new PixelPoint(cursor.X, cursor.Y))
-            : null;
+        Point? pointer = null;
+        if (OperatingSystem.IsWindows() && GetCursorPos(out var cursor))
+            pointer = this.PointToClient(new PixelPoint(cursor.X, cursor.Y));
+        else if (_x11Display != 0 && XQueryPointer(_x11Display, _x11Root, out _, out _,
+            out int x, out int y, out _, out _, out _) != 0)
+            pointer = this.PointToClient(new PixelPoint(x, y));
         UpdateIdleSleep(pointer);
         UpdateGlance(pointer);
     }
@@ -78,4 +90,17 @@ internal sealed partial class DesktopPetWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out CursorPosition position);
+
+    [DllImport("libX11.so.6")]
+    private static extern nint XOpenDisplay(nint name);
+
+    [DllImport("libX11.so.6")]
+    private static extern nuint XDefaultRootWindow(nint display);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XQueryPointer(nint display, nuint window, out nuint root, out nuint child,
+        out int rootX, out int rootY, out int windowX, out int windowY, out uint mask);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XCloseDisplay(nint display);
 }

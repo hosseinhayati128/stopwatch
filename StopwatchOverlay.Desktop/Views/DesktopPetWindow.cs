@@ -182,6 +182,7 @@ internal sealed partial class DesktopPetWindow : Window
         PositionChanged += (_, _) =>
         {
             if (!_dragMoved || _placing) return;
+            if (_nativeDragOrigin.HasValue && _dragPress != null) return;
             _pendingDrop = Position;
             if (_nativeDragOrigin.HasValue)
             {
@@ -198,6 +199,7 @@ internal sealed partial class DesktopPetWindow : Window
             RestorePosition();
             if (TryGetPlatformHandle()?.Handle is { } handle)
                 PlatformServices.WindowOverlay.SetNoActivateToolWindow(handle);
+            OpenCursorDisplay();
             _frameTimer.Start();
             RefreshLookTimer();
         };
@@ -212,6 +214,7 @@ internal sealed partial class DesktopPetWindow : Window
             _frameTimer.Stop();
             _dragSwayTimer.Stop();
             _lookTimer.Stop();
+            if (_x11Display != 0) XCloseDisplay(_x11Display);
             _positionTimer.Stop();
             _sprite.Source = null;
             _atlas.Dispose();
@@ -376,10 +379,25 @@ internal sealed partial class DesktopPetWindow : Window
     {
         base.OnPointerMoved(e);
         if (_dragPress is not { } press || press.Pointer != e.Pointer) return;
-        var delta = e.GetPosition(this) - _pressPoint;
-        if (delta.X * delta.X + delta.Y * delta.Y < 36) return;
+        var point = e.GetPosition(this);
+        var delta = point - _pressPoint;
+        if (!_nativeDragOrigin.HasValue && delta.X * delta.X + delta.Y * delta.Y < 36) return;
+        if (OperatingSystem.IsLinux())
+        {
+            // Keep capture on X11 so release still reaches the pet, even without a window manager.
+            if (!_nativeDragOrigin.HasValue) BeginDrag();
+            var cursor = this.PointToScreen(point);
+            var grab = this.PointToScreen(_pressPoint);
+            var target = PositionAtDragGrip(cursor) ??
+                new PixelPoint(Position.X + cursor.X - grab.X, Position.Y + cursor.Y - grab.Y);
+            _pendingDrop = target;
+            TrackDragMotion(target);
+            Place(target);
+            e.Handled = true;
+            return;
+        }
         _dragPress = null;
-        // Win32 reports its move lifetime through the window hook. X11 uses position changes.
+        // Win32 reports its move lifetime through the window hook.
         bool nativeWindowsDrag = OperatingSystem.IsWindows();
         _dragMoved = !nativeWindowsDrag;
         _pinNativeDrag = nativeWindowsDrag && e.Pointer.Type == PointerType.Mouse && _relativeDragGrip.HasValue;
@@ -392,12 +410,7 @@ internal sealed partial class DesktopPetWindow : Window
     {
         if (message == EnterSizeMove && !_nativeDragOrigin.HasValue)
         {
-            _nativeDragOrigin = Position;
-            _dragMoved = true;
-            AlignDragWindow();
-            _lastDragPosition = Position;
-            _lastDragMotion = Stopwatch.GetTimestamp();
-            if (_dragAnimation is { } held && _animationName != Celebration) Play(held);
+            BeginDrag();
         }
         else if (message == Moving && lParam != 0 && ReadDragTarget() is { } target)
         {
@@ -415,23 +428,35 @@ internal sealed partial class DesktopPetWindow : Window
         {
             Dispatcher.UIThread.Post(AlignDragWindow, DispatcherPriority.Input);
         }
-        else if (message == ExitSizeMove && _nativeDragOrigin is { } origin)
-        {
-            _nativeDragOrigin = null;
-            _dragMoved = false;
-            _pinNativeDrag = false;
-            var drop = Position;
-            _pendingDrop = drop == origin ? null : drop;
-            RememberDraggedPosition();
-            if (Position != origin)
-            {
-                bool gentlyPlaced = _placeAfterStillMs > 0
-                    && Stopwatch.GetElapsedTime(_lastDragMotion).TotalMilliseconds >= _placeAfterStillMs;
-                PlayEventReaction(gentlyPlaced ? "pet.placed" : "pet.dropped");
-            }
-            if (_animationName == _dragAnimation) Play(RestingLoop);
-        }
+        else if (message == ExitSizeMove) FinishDrag(Position);
         return 0;
+    }
+
+    private void BeginDrag()
+    {
+        _nativeDragOrigin = Position;
+        _dragMoved = true;
+        AlignDragWindow();
+        _lastDragPosition = Position;
+        _lastDragMotion = Stopwatch.GetTimestamp();
+        if (_dragAnimation is { } held && _animationName != Celebration) Play(held);
+    }
+
+    private void FinishDrag(PixelPoint drop)
+    {
+        if (_nativeDragOrigin is not { } origin) return;
+        _nativeDragOrigin = null;
+        _dragMoved = false;
+        _pinNativeDrag = false;
+        _pendingDrop = drop == origin ? null : drop;
+        RememberDraggedPosition();
+        if (drop != origin && _savedPosition != origin)
+        {
+            bool gentlyPlaced = _placeAfterStillMs > 0
+                && Stopwatch.GetElapsedTime(_lastDragMotion).TotalMilliseconds >= _placeAfterStillMs;
+            PlayEventReaction(gentlyPlaced ? "pet.placed" : "pet.dropped");
+        }
+        if (_animationName == _dragAnimation) Play(RestingLoop);
     }
 
     private void TrackDragMotion(PixelPoint position)
@@ -464,6 +489,13 @@ internal sealed partial class DesktopPetWindow : Window
         base.OnPointerReleased(e);
         if (_dragPress?.Pointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left) return;
         _dragPress = null;
+        if (_nativeDragOrigin.HasValue)
+        {
+            FinishDrag(_pendingDrop ?? Position);
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
         e.Pointer.Capture(null);
         if (_animationName != Celebration)
         {
@@ -476,6 +508,11 @@ internal sealed partial class DesktopPetWindow : Window
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_dragPress?.Pointer == e.Pointer && _nativeDragOrigin.HasValue)
+        {
+            _dragPress = null;
+            FinishDrag(_pendingDrop ?? Position);
+        }
         _dragPress = null;
     }
 
@@ -493,7 +530,7 @@ internal sealed partial class DesktopPetWindow : Window
     {
         if (_savedPosition is { } saved)
             Place(OverlayScreenConstraint.ClampToScreens(saved, DisplaySize, Screens.All));
-        else if (Screens.Primary is { } primary)
+        else if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is { } primary)
             Place(OverlayScreenConstraint.PlaceOnScreen("BottomRight", default, DisplaySize, primary));
     }
 
@@ -514,7 +551,8 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void Place(PixelPoint position)
     {
-        if (Position == position) return;
+        // X11 can still report the previous position while a configure request is pending.
+        if (!OperatingSystem.IsLinux() && Position == position) return;
         _placing = true;
         try { Position = position; }
         finally { _placing = false; }

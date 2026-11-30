@@ -31,6 +31,7 @@ internal static class DesktopPetChecks
             SetField(controller, "_overlaysVisible", false);
             Call(controller, "SetDesktopPetVisible", true);
             var pet = Pet(controller);
+            ClockOverlayChecks.Pump(60);
             Require(pet.IsVisible && pet.Topmost && !pet.ShowInTaskbar && !pet.ShowActivated,
                 "Luffy must show as an independent, non-activating overlay.");
             Require(Animation(pet) == "idle", "Luffy should start idle.");
@@ -62,7 +63,7 @@ internal static class DesktopPetChecks
             for (int i = 0; i < 5; i++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle" && pet.Position == napPosition, "The fake nap must finish in place.");
 
-            var area = pet.Screens.Primary!.WorkingArea;
+            var area = (pet.Screens.Primary ?? pet.Screens.All.First()).WorkingArea;
             var drop = new PixelPoint(area.X + 210, area.Y + 180);
             SetField(pet, "_dragMoved", true);
             pet.Position = drop;
@@ -71,6 +72,7 @@ internal static class DesktopPetChecks
             Require(!pet.IsVisible, "Hide must close the old pet window.");
             Call(controller, "SetDesktopPetVisible", true);
             pet = Pet(controller);
+            ClockOverlayChecks.Pump(60);
             Require(pet.Position == drop, "Reopening Luffy did not restore the drag position.");
 
             drop = new PixelPoint(drop.X + 40, drop.Y + 25);
@@ -83,6 +85,8 @@ internal static class DesktopPetChecks
 
             if (OperatingSystem.IsWindows())
                 drop = VerifyNativeDrag(pet, settings);
+            else if (OperatingSystem.IsLinux())
+                drop = VerifyLinuxDrag(pet, settings);
 
             VerifyGlances(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
@@ -258,7 +262,7 @@ internal static class DesktopPetChecks
         menu.Close();
         Require(!overlay.IsVisible, "Luffy must hide the todo overlay for this session.");
 
-        var area = pet.Screens.Primary!.WorkingArea;
+        var area = (pet.Screens.Primary ?? pet.Screens.All.First()).WorkingArea;
         Call(pet, "SetDisplaySize", 200);
         pet.Position = new PixelPoint(area.X + 210, area.Y + 180);
         ClockOverlayChecks.Pump(60);
@@ -343,10 +347,13 @@ internal static class DesktopPetChecks
         var count = panel.FindControl<TextBlock>("Count")!.Text;
         Require(saved && !badge.IsVisible && Animation(pet) == "celebrate",
             $"Holding a task must complete it (saved={saved}, count={count}, animation={Animation(pet)}, open={popup.IsOpen}).");
+        ClockOverlayChecks.Pump(100);
         Click("Manage");
-        Require(viewer?.FindControl<RadioButton>("FilterTodosRadio")?.IsChecked == true &&
-            !overlay.IsVisible && !(bool)Call(controller, "IsTimerOverlayVisible", timer)!,
-            "Managing todos must open the filtered viewer and leave both floating overlays hidden.");
+        for (int i = 0; i < 10 && viewer == null; i++) ClockOverlayChecks.Pump(50);
+        var todosSelected = viewer?.FindControl<RadioButton>("FilterTodosRadio")?.IsChecked;
+        bool timerOverlayVisible = (bool)Call(controller, "IsTimerOverlayVisible", timer)!;
+        Require(todosSelected == true && !overlay.IsVisible && !timerOverlayVisible,
+            $"Manage must open the Todos filter and leave overlays hidden (viewer={viewer != null}, filter={todosSelected}, todo overlay={overlay.IsVisible}, timer overlay={timerOverlayVisible}).");
         viewer!.Close();
 
         var petPixels = PixelSize.FromSize(pet.ClientSize, pet.RenderScaling);
@@ -415,7 +422,7 @@ internal static class DesktopPetChecks
             Require(Equals(Call(pet, "PositionAtDragGrip", cursor), new PixelPoint(origin.X + 23, origin.Y + 17)),
                 "A resized pet must still line up its vest grip with the cursor.");
 
-            var screen = pet.Screens.Primary!;
+            var screen = pet.Screens.Primary ?? pet.Screens.All.First();
             var area = screen.WorkingArea;
             int side = (int)Math.Ceiling(144 * screen.Scaling);
             var corner = new PixelPoint(area.Right - side, area.Bottom - side);
@@ -655,6 +662,65 @@ internal static class DesktopPetChecks
         AdvanceCelebration(pet);
         return origin;
     }
+
+    private static PixelPoint VerifyLinuxDrag(Window pet, AppSettings settings)
+    {
+        var display = (nint)GetField(pet, "_x11Display")!;
+        Require(display != 0, "The X11 pet must open a cursor connection.");
+        var origin = pet.Position;
+        var saved = settings.DesktopPetPosition;
+        var center = pet.PointToScreen(new Point(pet.ClientSize.Width / 2, pet.ClientSize.Height / 2));
+        void Move(int x, int y)
+        {
+            Require(XTestFakeMotionEvent(display, -1, x, y, 0) != 0, "Could not move the X11 test pointer.");
+            XSync(display, 0);
+            ClockOverlayChecks.Pump(80);
+        }
+        void Button(int pressed)
+        {
+            Require(XTestFakeButtonEvent(display, 1, pressed, 0) != 0, "Could not send the X11 test button.");
+            XSync(display, 0);
+            ClockOverlayChecks.Pump(30);
+        }
+
+        Move(origin.X - 25, center.Y);
+        Require(LookIndex(pet) == 12, "The pet must follow an X11 cursor outside its window.");
+        Move(center.X, center.Y);
+        Button(1);
+        try
+        {
+            Move(center.X + 100, center.Y + 70);
+            Require(Animation(pet) == "held" && pet.Position != origin && settings.DesktopPetPosition == saved,
+                "An X11 drag must lift the pet and preserve the saved location until release.");
+            ClockOverlayChecks.Pump(470);
+            Require(Animation(pet) == "held" && settings.DesktopPetPosition == saved,
+                "Holding the button still must not save the position early.");
+        }
+        finally { Button(0); }
+        Require(Animation(pet) == "place" && settings.DesktopPetPosition == new DesktopPetPosition(pet.Position.X, pet.Position.Y),
+            "An X11 release must play the gentle landing and save the drop.");
+        for (int i = 0; i < 3; i++) Call(pet, "AdvanceFrame");
+        Move(pet.Position.X - 25, pet.Position.Y + (center.Y - origin.Y));
+        Require(Animation(pet) == "idle" && LookIndex(pet) == 12, "The pet must follow the pointer again after landing.");
+        Move(0, 0);
+        SetField(pet, "_lastActivityAt", Stopwatch.GetTimestamp() - Stopwatch.Frequency * 61);
+        ClockOverlayChecks.Pump(120);
+        Require(Animation(pet) == "sleep", "On X11 the idle timer must put the pet to sleep.");
+        Move(pet.Position.X - 25, pet.Position.Y + (center.Y - origin.Y));
+        Require(Animation(pet) == "wake", "An approaching X11 cursor must wake the pet.");
+        for (int i = 0; i < 4; i++) Call(pet, "AdvanceFrame");
+        Move(0, 0);
+        return pet.Position;
+    }
+
+    [DllImport("libXtst.so.6")]
+    private static extern int XTestFakeMotionEvent(nint display, int screen, int x, int y, nuint delay);
+
+    [DllImport("libXtst.so.6")]
+    private static extern int XTestFakeButtonEvent(nint display, uint button, int pressed, nuint delay);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XSync(nint display, int discard);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
