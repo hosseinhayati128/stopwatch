@@ -34,6 +34,7 @@ internal static class DesktopPetChecks
             Require(pet.IsVisible && pet.Topmost && !pet.ShowInTaskbar && !pet.ShowActivated,
                 "Luffy must show as an independent, non-activating overlay.");
             Require(Animation(pet) == "idle", "Luffy should start idle.");
+            VerifyQuickNoteReaction(controller, pet, settings);
 
             var area = pet.Screens.Primary!.WorkingArea;
             var drop = new PixelPoint(area.X + 210, area.Y + 180);
@@ -684,6 +685,30 @@ internal static class DesktopPetChecks
             Call(pet, "AdvanceFrame");
         }
         Require(Animation(pet) == "idle", "The completed celebration must return to idle.");
+    }
+
+    private static void VerifyQuickNoteReaction(ControllerWindow controller, Window pet, AppSettings settings)
+    {
+        var position = pet.Position;
+        var entry = (NoteEntryWindow)Call(controller, "CreateQuickNoteEntry")!;
+        entry.Show();
+        var save = entry.FindControl<Button>("SaveButton")!;
+        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(entry.IsVisible && Animation(pet) == "idle", "An empty quick note must leave Luffy idle.");
+        const string text = "Remember the corner of the note";
+        entry.FindControl<TextBox>("NoteInputBox")!.Text = text;
+        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(!entry.IsVisible && Animation(pet) == "tuck_note" &&
+            ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
+                .Count(note => note.Type == NoteType.Note && note.Text == text) == 1,
+            "Saving a new Quick Note must store it and start Luffy's hat tuck.");
+        for (int i = 0; i < 6; i++)
+        {
+            Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "tuck_note", "Luffy must finish the corner poke and grin before returning to idle.");
+        }
+        Call(pet, "AdvanceFrame");
+        Require(Animation(pet) == "idle" && pet.Position == position, "The hat tuck must finish once and settle in place.");
     }
 
     private static void VerifyActivityReviewReaction(ControllerWindow controller, Window pet, PixelPoint position, string resting)

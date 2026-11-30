@@ -90,6 +90,10 @@ public static class TelegramOutboxStore
 
     public static TelegramOutboxEntry Enqueue(NoteType noteType, string text, DateTime timestamp,
         string? botIdentity = null, string? vaultKey = null, string? chatId = null, long? messageThreadId = null)
+        => Enqueue(noteType, text, timestamp, out _, botIdentity, vaultKey, chatId, messageThreadId);
+
+    internal static TelegramOutboxEntry Enqueue(NoteType noteType, string text, DateTime timestamp,
+        out bool persisted, string? botIdentity, string? vaultKey, string? chatId, long? messageThreadId)
     {
         lock (Gate)
         {
@@ -106,13 +110,14 @@ public static class TelegramOutboxStore
 
             if (existing != null)
             {
+                persisted = true;
                 return existing;
             }
 
             var entry = new TelegramOutboxEntry(Guid.NewGuid(), noteType, text.Trim(), timestamp,
                 BotIdentity: botIdentity, VaultKey: vaultKey, ChatId: chatId, MessageThreadId: messageThreadId);
             list.Add(entry);
-            SaveInternal(list);
+            persisted = SaveInternal(list);
             OutboxChanged?.Invoke();
             return entry;
         }

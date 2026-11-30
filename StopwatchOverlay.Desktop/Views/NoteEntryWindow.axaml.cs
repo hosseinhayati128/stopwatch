@@ -32,6 +32,7 @@ public partial class NoteEntryWindow : Window
     private bool _savedWithWarning;
     private Func<string, NoteSyncResult>? _saveDetail;
     internal event Action<string?>? TodoSavedLocally;
+    internal event Action? QuickNoteSaved;
 
     public NoteEntryWindow() : this(NoteType.Note, new AppSettings())
     {
@@ -276,10 +277,18 @@ public partial class NoteEntryWindow : Window
                 });
                 if (!mutation.LocalResult.Success) { ShowSaveError(mutation.LocalResult.Message ?? "Could not save the task."); return; }
                 _originalEntry = after;
+                if (before == null && _noteType == NoteType.Note) QuickNoteSaved?.Invoke();
                 syncWarning = mutation.SyncWarning;
             }
             if (_settings.TelegramEnabled && !wasEditing)
-                TelegramNotesSync.DispatchNoteInBackground(_settings, _noteType, text, entryTimestamp);
+            {
+                bool queued = TelegramNotesSync.TryDispatchNoteInBackground(_settings, _noteType, text, entryTimestamp);
+                if (!hasVault && _noteType == NoteType.Note)
+                {
+                    if (!queued) { ShowSaveError("Could not queue this note. Check your Telegram settings and try again."); return; }
+                    QuickNoteSaved?.Invoke();
+                }
+            }
             if (hasVault && _noteType == NoteType.Todo) TodoSavedLocally?.Invoke(syncWarning);
             if (syncWarning != null)
             {

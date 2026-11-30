@@ -178,6 +178,13 @@ public partial class ControllerWindow : Window
         return entry;
     }
 
+    private NoteEntryWindow CreateQuickNoteEntry()
+    {
+        var entry = new NoteEntryWindow(NoteType.Note, _settings);
+        entry.QuickNoteSaved += () => _desktopPet?.PlayEventReaction("note.saved");
+        return entry;
+    }
+
     private void OnShortcutRegistrationStatusChanged(object? sender, string status)
     {
         Dispatcher.UIThread.Post(() =>
@@ -389,7 +396,7 @@ public partial class ControllerWindow : Window
                 Window? noteWindow = noteAction switch
                 {
                     NoteCommandAction.AddTodo => CreateTodoEntry(),
-                    NoteCommandAction.AddNote => new NoteEntryWindow(NoteType.Note, _settings),
+                    NoteCommandAction.AddNote => CreateQuickNoteEntry(),
                     NoteCommandAction.AddReminder => new NoteEntryWindow(NoteType.Reminder, _settings),
                     NoteCommandAction.ViewNotes => CreateNotesViewer(),
                     _ => null

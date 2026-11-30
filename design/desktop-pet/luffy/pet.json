@@ -11,6 +11,18 @@
     226
   ],
   "animations": {
+    "tuck_note": {
+      "loop": false,
+      "frames": [
+        {"x": 1792, "y": 1280, "duration_ms": 260},
+        {"x": 2048, "y": 1280, "duration_ms": 230},
+        {"x": 2304, "y": 1280, "duration_ms": 1100},
+        {"x": 2560, "y": 1280, "duration_ms": 650},
+        {"x": 2816, "y": 1280, "duration_ms": 550},
+        {"x": 3072, "y": 1280, "duration_ms": 450},
+        {"x": 3328, "y": 1280, "duration_ms": 750}
+      ]
+    },
     "thinking": {
       "loop": true,
       "frames": [
@@ -1088,6 +1100,7 @@
     "laugh"
   ],
   "event_reactions": {
+    "note.saved": "tuck_note",
     "timer.resumed": "resume_hop",
     "timer.started": "ready_to_work",
     "todo.created": "eager_step",
