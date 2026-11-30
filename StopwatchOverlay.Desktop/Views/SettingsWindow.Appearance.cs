@@ -79,7 +79,7 @@ public partial class SettingsWindow
     }
     private void BuildAppearancePage(Grid host)
     {
-        foreach(var control in new Control[]{ApplicationThemeRow,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeRow,FormatCombo,TextSizeSlider,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
+        foreach(var control in new Control[]{ApplicationThemeRow,NikaTypographyPicker,ControllerStyleField,ControllerDigitsField,PageScaleStepper,UiScaleSlider,PageScaleError,DesktopPetSizeSlider,OverlayThemeRow,FormatCombo,FloatingTextSizeStepper,TextSizeSlider,FloatingTextSizeError,TextColorCombo,FontCombo,BorderColorCombo,BorderWidthSlider,BackgroundOpacitySlider,InactiveSeparatedOpacitySlider,TransparencyDetailsExpander,BackgroundStrengthStepper,BackgroundStrengthSlider,BackgroundStrengthError})
         {
             var parent=(Panel)control.Parent!;
             _appearanceMoved.Add((control,parent,parent.Children.IndexOf(control),control.Margin,Grid.GetColumn(control),Grid.GetRow(control)));
@@ -108,7 +108,7 @@ public partial class SettingsWindow
         _appearanceClassicText=AppearanceCard("TEXT & OUTLINE",AppearanceField("Text color",TextColorCombo),AppearanceField("Timer font",FontCombo),AppearanceField("Outline color",BorderColorCombo),AppearanceSlider("Outline thickness",BorderWidthSlider," px"));
         _appearanceClassicVisibility=AppearanceCard("VISIBILITY",AppearanceSlider("Timer surface opacity",BackgroundOpacitySlider,"%"),AppearanceSlider("Inactive separated clock",InactiveSeparatedOpacitySlider,"%"));
         _appearanceParts=SettingsCard(TransparencyDetailsExpander);
-        _appearanceClockFields=new StackPanel{Spacing=12,Children={AppearanceCard("FLOATING CLOCK",AppearanceField("Theme",OverlayThemeRow),AppearanceField("Time format",FormatCombo),AppearanceSlider("Text size",TextSizeSlider," px")),_appearanceNikaClock,_appearanceClassicText,_appearanceClassicVisibility,_appearanceParts}};
+        _appearanceClockFields=new StackPanel{Spacing=12,Children={AppearanceCard("FLOATING CLOCK",AppearanceField("Theme",OverlayThemeRow),AppearanceField("Time format",FormatCombo),AppearanceNumberField(SettingsLabel("Text size",12,SettingsInk),FloatingTextSizeStepper,TextSizeSlider,FloatingTextSizeError)),_appearanceNikaClock,_appearanceClassicText,_appearanceClassicVisibility,_appearanceParts}};
         _appearanceForms=new Grid{Children={_appearanceAppFields,_appearanceClockFields}};
         _appearanceFormScroll=new ScrollViewer{Name="AppearanceFormScroll",Content=_appearanceForms,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new(0,0,5,0)};
         _appearanceApplicationImage=new Image{Name="AppearanceApplicationImage",Stretch=Stretch.Uniform};

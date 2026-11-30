@@ -517,9 +517,10 @@
 
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                                     <TextBlock Text="Text size" Classes="sectionHeader" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TextSizeValueText" Grid.Column="1" Classes="subheading" VerticalAlignment="Center"/>
+                                    <controls:StopwatchValueStepper x:Name="FloatingTextSizeStepper" Grid.Column="1"/>
                                 </Grid>
-                                <Slider x:Name="TextSizeSlider" Minimum="16" Maximum="120" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                                <Slider x:Name="TextSizeSlider" Minimum="16" Maximum="120" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Text size"/>
+                                <TextBlock x:Name="FloatingTextSizeError" IsVisible="False" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource DangerTextBrush}" Text="Enter a whole number from 16 to 120 px."/>
 
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
                                     <TextBlock Text="Outline thickness" Classes="sectionHeader" VerticalAlignment="Center"/>

@@ -278,6 +278,7 @@ public partial class SettingsWindow : Window
         };
 
         WireSlider(TextSizeSlider, SettingsChangeKind.OverlayGeometry);
+        FloatingTextSizeStepper.Connect(TextSizeSlider, FloatingTextSizeError, null, "Text size", percent: false);
         PageScaleStepper.Connect(UiScaleSlider, PageScaleError, null, "Page scale", percent: true, step: 5);
         WireSlider(UiScaleSlider, SettingsChangeKind.ApplicationScale);
         WireSlider(DesktopPetSizeSlider, SettingsChangeKind.DesktopPetSize);
@@ -672,7 +673,6 @@ public partial class SettingsWindow : Window
     private void UpdateValueLabels()
     {
         SyncStopwatchTextSizeControl();
-        TextSizeValueText.Text = $"{Math.Round(TextSizeSlider.Value):0} px";
         DesktopPetSizeValueText.Text = $"{_settings.DesktopPetSizePercent}%";
         BorderWidthValueText.Text = $"{Math.Round(BorderWidthSlider.Value):0} px";
         BackgroundOpacityValueText.Text = $"{Math.Round(BackgroundOpacitySlider.Value):0}%";
