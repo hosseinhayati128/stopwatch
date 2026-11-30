@@ -274,6 +274,8 @@ internal static class DesktopPetChecks
         var todoEditor = editor!;
         todoEditor.FindControl<TextBox>("NoteInputBox")!.Text = "From Luffy's hover panel";
         todoEditor.FindControl<Button>("SaveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(Animation(pet) == "eager_step" && pet.Position == origin,
+            "Saving a new todo must play the eager step at Luffy's current desktop position.");
         ClockOverlayChecks.Pump(150);
         Require(!todoEditor.IsVisible && !overlay.IsVisible, "Saving from Luffy must leave the desktop todo overlay hidden.");
 
