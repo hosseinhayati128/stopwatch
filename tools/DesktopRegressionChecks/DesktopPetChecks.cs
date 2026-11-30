@@ -92,8 +92,10 @@ internal static class DesktopPetChecks
             transport.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Close();
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
-            Require(foreground.IsRunning && Animation(pet) == "working" && LookIndex(pet) == -1,
-                "Starting the selected timer must take priority over a glance.");
+            Require(foreground.IsRunning && Animation(pet) == "ready_to_work" && LookIndex(pet) == -1,
+                "Starting the first timer must trigger Luffy's hat pull.");
+            for (int frame = 0; frame < 3; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "working" && pet.Position == drop, "The hat pull must settle into work in place.");
             int previousLaps = foreground.LapTimes.Count;
             Call(controller, "AddLap");
             Require(foreground.LapTimes.Count == previousLaps + 1 && Animation(pet) == "lap_salute",
@@ -105,6 +107,7 @@ internal static class DesktopPetChecks
                 "Luffy must resume working in place after a lap.");
             Call(controller, "ToggleSessionStartPause", other);
             pet.RaiseEvent(new ContextRequestedEventArgs());
+            Require(Animation(pet) == "working", "Starting a second timer must preserve the working loop.");
             var stalePause = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Pause"));
             Call(controller, "ToggleSessionStartPause", foreground);
             stalePause.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -118,7 +121,7 @@ internal static class DesktopPetChecks
             Require(Animation(pet) == "take_a_breather" && pet.Position == drop,
                 "Pausing the last running timer should let Luffy sit back in place.");
             Call(controller, "ToggleSessionStartPause", other);
-            Require(Animation(pet) == "working", "Resuming should interrupt the break immediately.");
+            Require(Animation(pet) == "ready_to_work", "Resuming the first timer must start the ready pose immediately.");
             Call(controller, "ToggleSessionStartPause", other);
             for (int frame = 0; frame < 6; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle", "Luffy should return to idle after his break.");
