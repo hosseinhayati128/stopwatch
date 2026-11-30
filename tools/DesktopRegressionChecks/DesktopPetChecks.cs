@@ -35,6 +35,14 @@ internal static class DesktopPetChecks
                 "Luffy must show as an independent, non-activating overlay.");
             Require(Animation(pet) == "idle", "Luffy should start idle.");
             VerifyQuickNoteReaction(controller, pet, settings);
+            Call(controller, "AttachPeriodicReviewService", new StopwatchOverlay.PeriodicReview.PeriodicReviewService(() => settings));
+            Call(controller, "ShowPeriodicReviewPrompt", DateTime.UtcNow.AddMinutes(-30), DateTime.UtcNow);
+            var snoozePrompt = (Window)GetField(controller, "_periodicReviewPrompt")!;
+            var napPosition = pet.Position;
+            snoozePrompt.Close();
+            Require(Animation(pet) == "fake_nap", "Closing the review reminder must start the fake nap.");
+            for (int i = 0; i < 5; i++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle" && pet.Position == napPosition, "The fake nap must finish in place.");
 
             var area = pet.Screens.Primary!.WorkingArea;
             var drop = new PixelPoint(area.X + 210, area.Y + 180);
