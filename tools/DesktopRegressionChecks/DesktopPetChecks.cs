@@ -35,6 +35,24 @@ internal static class DesktopPetChecks
                 "Luffy must show as an independent, non-activating overlay.");
             Require(Animation(pet) == "idle", "Luffy should start idle.");
             VerifyQuickNoteReaction(controller, pet, settings);
+            var selection = (TimerSessionManager)GetField(controller, "_timerManager")!;
+            var originalIndex = selection.Sessions.ToList().IndexOf(selection.Active!);
+            var grabPosition = pet.Position;
+            Call(controller, "SelectNextTimer");
+            Require(selection.Active != selection.Sessions[originalIndex] && Animation(pet) == "clock_grab", "Cycling timers must play the grab.");
+            for (int i = 0; i < 6; i++) Call(pet, "AdvanceFrame");
+            void Pick(int index)
+            {
+                Call(controller, "OpenTimerPicker");
+                Call(GetField(controller, "_timerCommandDialog")!, "SelectClock", index);
+                ClockOverlayChecks.Pump(50);
+            }
+            Pick(selection.Sessions.ToList().IndexOf(selection.Active!));
+            Require(Animation(pet) == "idle", "Picking the current timer must not replay the grab.");
+            Pick(originalIndex);
+            Require(selection.Active == selection.Sessions[originalIndex] && Animation(pet) == "clock_grab", "Choosing a different clock must play the grab.");
+            for (int i = 0; i < 6; i++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle" && pet.Position == grabPosition, "The grab must finish in place.");
             Call(controller, "AttachPeriodicReviewService", new StopwatchOverlay.PeriodicReview.PeriodicReviewService(() => settings));
             Call(controller, "ShowPeriodicReviewPrompt", DateTime.UtcNow.AddMinutes(-30), DateTime.UtcNow);
             var snoozePrompt = (Window)GetField(controller, "_periodicReviewPrompt")!;

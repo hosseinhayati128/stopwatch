@@ -72,6 +72,7 @@ public partial class ControllerWindow : Window
         };
 
         _settings = previewSettings ?? SettingsStore.Load();
+        _timerManager.SelectionChanged += () => _desktopPet?.PlayEventReaction("timer.switched");
         ApplyControllerTheme();
         SizeChanged += (_, _) => UpdateControllerLayout();
         if(!_previewMode)Screens.Changed += OverlayScreensChanged;

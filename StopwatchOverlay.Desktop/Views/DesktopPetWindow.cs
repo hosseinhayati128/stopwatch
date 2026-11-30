@@ -296,8 +296,9 @@ internal sealed partial class DesktopPetWindow : Window
             || _animationName == _eventReactions.GetValueOrDefault("note.saved");
         bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
             || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
-        bool leavingBreak = eventName is ("todo.created" or "note.saved") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !_isToolGlance && !acknowledgingSave && !leavingBreak && !startingTimer)
+        bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
+        bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
+        if ((!_animations[_animationName].Loop && !_isFidgeting && !_isToolGlance && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer)
             || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
