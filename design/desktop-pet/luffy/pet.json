@@ -11,6 +11,17 @@
     226
   ],
   "animations": {
+    "thinking": {
+      "loop": false,
+      "frames": [
+        {"x": 2560, "y": 1024, "duration_ms": 150},
+        {"x": 2816, "y": 1024, "duration_ms": 300},
+        {"x": 3072, "y": 1024, "duration_ms": 450},
+        {"x": 3328, "y": 1024, "duration_ms": 350},
+        {"x": 3584, "y": 1024, "duration_ms": 350},
+        {"x": 3840, "y": 1024, "duration_ms": 200}
+      ]
+    },
     "resume_hop": {
       "loop": false,
       "frames": [
@@ -1072,6 +1083,7 @@
     "laugh"
   ],
   "event_reactions": {
+    "activity_review.opened": "thinking",
     "timer.resumed": "resume_hop",
     "timer.started": "ready_to_work",
     "todo.created": "eager_step",

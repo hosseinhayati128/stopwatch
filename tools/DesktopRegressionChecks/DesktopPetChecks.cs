@@ -83,6 +83,9 @@ internal static class DesktopPetChecks
             Require(reopened.DesktopPetPosition == settings.DesktopPetPosition && reopened.DesktopPetVisible,
                 "Pet visibility and position did not round-trip through settings.");
 
+            Call(pet, "OnLastTimerPaused");
+            Require(Animation(pet) == "take_a_breather", "The pause pose must be playing before opening the review.");
+            VerifyActivityReviewReaction(controller, pet, drop, "idle");
             var timers = (TimerSessionManager)GetField(controller, "_timerManager")!;
             var foreground = timers.Active!;
             var other = timers.Sessions[0];
@@ -97,6 +100,8 @@ internal static class DesktopPetChecks
                 "Starting the first timer must trigger Luffy's hat pull.");
             for (int frame = 0; frame < 3; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "working" && pet.Position == drop, "The hat pull must settle into work in place.");
+            VerifyActivityReviewReaction(controller, pet, drop, "working");
+            Require(foreground.IsRunning, "Opening Activity Review must leave the timer running.");
             int previousLaps = foreground.LapTimes.Count;
             Call(controller, "AddLap");
             Require(foreground.LapTimes.Count == previousLaps + 1 && Animation(pet) == "lap_salute",
@@ -679,6 +684,26 @@ internal static class DesktopPetChecks
             Call(pet, "AdvanceFrame");
         }
         Require(Animation(pet) == "idle", "The completed celebration must return to idle.");
+    }
+
+    private static void VerifyActivityReviewReaction(ControllerWindow controller, Window pet, PixelPoint position, string resting)
+    {
+        Call(controller, "OpenPeriodicReview");
+        var review = (PeriodicReviewWindow)GetField(controller, "_timerCommandDialog")!;
+        try
+        {
+            Require(review.IsVisible && Animation(pet) == "thinking", "Opening Activity Review must play the thinking pose.");
+            for (int i = 0; i < 6; i++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == resting && pet.Position == position, "Thinking must finish once and settle in place.");
+            Call(controller, "OpenPeriodicReview");
+            Require(ReferenceEquals(review, GetField(controller, "_timerCommandDialog")) && Animation(pet) == resting,
+                "Focusing the open review must not repeat the reaction.");
+        }
+        finally
+        {
+            review.Close();
+            ClockOverlayChecks.Pump(50);
+        }
     }
 
     private static object? Call(object target, string name, params object?[] args) =>

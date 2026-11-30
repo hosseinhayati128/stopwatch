@@ -271,6 +271,7 @@ public partial class ControllerWindow
                     return canonical;
                 },
                 mood => MoodLogSync.AppendMood(mood, _settings));
+            review.Opened += (_, _) => _desktopPet?.PlayEventReaction("activity_review.opened");
             await ShowTimerCommandDialog(review);
         }
         catch (Exception ex)
