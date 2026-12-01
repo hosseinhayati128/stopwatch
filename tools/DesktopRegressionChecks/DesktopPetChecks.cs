@@ -510,9 +510,9 @@ internal static class DesktopPetChecks
                 $"{name} needs a quick gesture and a readable held pose.");
         }
         // Sample the upright recovery poses. Props, bows and jumps have their own silhouettes.
-        (string Name, int Pose)[] settled = [("thinking", 0), ("working", 11), ("watch_seated", 16),
-            ("beetle", 14), ("stolen_bite", 15), ("pirate_flag", 16), ("island_song", 14),
-            ("fishing", 14), ("ninja", 13), ("chopsticks", 16), ("barrel", 20)];
+        (string Name, int Pose)[] settled = [("thinking", 0), ("working", 12), ("watch_seated", 18),
+            ("beetle", 16), ("stolen_bite", 16), ("pirate_flag", 17), ("island_song", 15),
+            ("fishing", 16), ("ninja", 15), ("chopsticks", 16), ("barrel", 21)];
         foreach (var (name, pose) in settled)
         {
             var measured = Measure(name, pose);
