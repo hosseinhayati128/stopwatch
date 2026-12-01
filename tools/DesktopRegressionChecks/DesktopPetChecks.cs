@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -31,6 +32,7 @@ internal static class DesktopPetChecks
             SetField(controller, "_overlaysVisible", false);
             Call(controller, "SetDesktopPetVisible", true);
             var pet = Pet(controller);
+            VerifyUprightSceneScale(pet);
             ClockOverlayChecks.Pump(60);
             Require(pet.IsVisible && pet.Topmost && !pet.ShowInTaskbar && !pet.ShowActivated,
                 "Luffy must show as an independent, non-activating overlay.");
@@ -131,6 +133,72 @@ internal static class DesktopPetChecks
                 "Starting the first timer must trigger Luffy's hat pull.");
             for (int frame = 0; frame < 3; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "working" && pet.Position == drop, "The hat pull must settle into work in place.");
+            var regular = new[] { "beetle", "stolen_bite", "pirate_flag", "island_song", "fishing", "ninja" };
+            var workingTime = (Stopwatch)GetField(pet, "_workingTime")!;
+            int FrameCount()
+            {
+                var clip = pet.GetType().GetProperty("CurrentClip", Hidden)!.GetValue(pet)!;
+                return ((Array)clip.GetType().GetProperty("Frames")!.GetValue(clip)!).Length;
+            }
+            void FinishLookout()
+            {
+                int lastFrame = FrameCount() - 1;
+                for (int i = (int)GetField(pet, "_frameIndex")!; i < lastFrame; i++)
+                    Call(pet, "AdvanceFrame");
+                Require(Animation(pet) == "working" && (int)GetField(pet, "_frameIndex")! == lastFrame,
+                    "The lookout must finish its own gesture even when the next activity is due.");
+            }
+            Require((long)GetField(pet, "_nextDiversion")! is >= 18000 and <= 24000,
+                "Luffy should give the timer time to settle before the first activity.");
+            FinishLookout();
+            Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "working" && (int)GetField(pet, "_frameIndex")! == FrameCount() - 1,
+                "The quiet lookout must hold its final pose until the next activity.");
+            var recent = new Queue<string>();
+            for (int round = 0; round < 2; round++)
+            {
+                var seen = new HashSet<string>();
+                foreach (var _ in regular)
+                {
+                    if (round == 0 && seen.Count == 0)
+                    {
+                        SetField(pet, "_nextDiversion", workingTime.ElapsedMilliseconds + 250);
+                        Call(pet, "AdvanceFrame");
+                        var wait = Stopwatch.StartNew();
+                        while (Animation(pet) == "working" && wait.ElapsedMilliseconds < 3000)
+                            ClockOverlayChecks.Pump(80);
+                    }
+                    else
+                    {
+                        SetField(pet, "_nextDiversion", 0L);
+                        FinishLookout();
+                        Call(pet, "AdvanceFrame");
+                    }
+                    var clip = Animation(pet);
+                    Require(regular.Contains(clip) && seen.Add(clip) && !recent.Contains(clip),
+                        "Each lookout round must vary its clips and respect recent choices.");
+                    recent.Enqueue(clip);
+                    if (recent.Count > 3) recent.Dequeue();
+                    SetField(pet, "_nextDiversion", 0L);
+                    int frames = FrameCount();
+                    for (int frame = 0; frame < frames - 1; frame++) Call(pet, "AdvanceFrame");
+                    Require(Animation(pet) == clip && FrameCount() == frames && (int)GetField(pet, "_frameIndex")! == frames - 1,
+                        "The complete motion must reach its final frame even if the scheduler is overdue.");
+                    long finished = workingTime.ElapsedMilliseconds;
+                    Call(pet, "AdvanceFrame");
+                    Require(Animation(pet) == "working", "Each diversion should settle back onto lookout.");
+                    long next = (long)GetField(pet, "_nextDiversion")!;
+                    Require(next >= finished + 30000 && next <= workingTime.ElapsedMilliseconds + 45000,
+                        "The full quiet interval must begin when Luffy actually finishes.");
+                    Require((int)GetField(pet, "_restPoseIndex")! == seen.Count % 2,
+                        "Standing watch and sitting on the Merry must alternate between diversions.");
+                }
+            }
+            SetField(pet, "_nextRare", 0L);
+            SetField(pet, "_nextDiversion", 0L);
+            FinishLookout();
+            Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "chopsticks", "A long-running timer should include a rare diversion.");
             VerifyActivityReviewReaction(controller, pet, drop, "working");
             Require(foreground.IsRunning, "Opening Activity Review must leave the timer running.");
             int previousLaps = foreground.LapTimes.Count;
@@ -389,6 +457,69 @@ internal static class DesktopPetChecks
                 dc.DrawRectangle(new VisualBrush(control), null, new Rect(new Point(8 + (width - control.Bounds.Width) / 2, y), control.Bounds.Size));
         }
         image.Save(path);
+    }
+
+    private static void VerifyUprightSceneScale(Window pet)
+    {
+        using var source = Avalonia.Platform.AssetLoader.Open(new Uri("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/pet.json"));
+        using var pack = JsonDocument.Parse(source);
+        var animations = pack.RootElement.GetProperty("animations");
+        var atlas = (Bitmap)GetField(pet, "_atlas")!;
+        int side = pack.RootElement.GetProperty("frame_size")[0].GetInt32();
+        var pixels = GC.AllocateArray<byte>(side * side * 4, pinned: true);
+
+        (int Top, int Sole, int HatWidth) Measure(string name, int pose)
+        {
+            var frame = animations.GetProperty(name).GetProperty("frames")[pose];
+            var rect = new PixelRect(frame.GetProperty("x").GetInt32(), frame.GetProperty("y").GetInt32(), side, side);
+            atlas.CopyPixels(rect, Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, side * 4);
+            int top = side, sole = -1, hatWidth = 0;
+            for (int y = 0; y < side; y++)
+            {
+                int left = side, right = -1, ink = 0;
+                for (int x = 0; x < side; x++)
+                {
+                    if (pixels[(y * side + x) * 4 + 3] < 70) continue;
+                    left = Math.Min(left, x);
+                    right = x;
+                    ink++;
+                }
+                if (ink < 6) continue;
+                top = Math.Min(top, y);
+                sole = y;
+                if (y - top is >= 25 and < 65) hatWidth = Math.Max(hatWidth, right - left + 1);
+            }
+            return (top, sole, hatWidth);
+        }
+
+        var idle = Measure("idle", 0);
+        Require(idle.HatWidth > 0, "The idle sprite must contain a visible straw hat.");
+        var idleCel = animations.GetProperty("idle").GetProperty("frames")[0];
+        bool IsIdleCel(JsonElement frame) =>
+            frame.GetProperty("x").GetInt32() == idleCel.GetProperty("x").GetInt32() &&
+            frame.GetProperty("y").GetInt32() == idleCel.GetProperty("y").GetInt32();
+        var rotation = pack.RootElement.GetProperty("activity_rotations").GetProperty("working");
+        foreach (var group in new[] { "rest_poses", "clips", "rare" })
+        foreach (var entry in rotation.GetProperty(group).EnumerateArray())
+        {
+            var name = entry.GetString()!;
+            var cels = animations.GetProperty(name).GetProperty("frames").EnumerateArray().ToArray();
+            Require(IsIdleCel(cels[0]) && IsIdleCel(cels[^1]), $"{name} must join the next scene on the shared idle drawing.");
+            Require(cels.Any(f => f.GetProperty("duration_ms").GetInt32() <= 125) &&
+                cels.Any(f => f.GetProperty("duration_ms").GetInt32() >= 700),
+                $"{name} needs a quick gesture and a readable held pose.");
+        }
+        // Sample the upright recovery poses. Props, bows and jumps have their own silhouettes.
+        (string Name, int Pose)[] settled = [("thinking", 0), ("working", 11), ("watch_seated", 16),
+            ("beetle", 14), ("stolen_bite", 15), ("pirate_flag", 16), ("island_song", 14),
+            ("fishing", 14), ("ninja", 13), ("chopsticks", 16), ("barrel", 20)];
+        foreach (var (name, pose) in settled)
+        {
+            var measured = Measure(name, pose);
+            Require(Math.Abs(measured.Top - idle.Top) <= 3 && Math.Abs(measured.Sole - idle.Sole) <= 2
+                && Math.Abs(measured.HatWidth - idle.HatWidth) <= 7,
+                $"The upright {name} pose must match idle at scene changes. Expected {idle}, got {measured}.");
+        }
     }
 
     private static void VerifySizeSettings(ControllerWindow controller, Window pet, AppSettings settings, string settingsPath)

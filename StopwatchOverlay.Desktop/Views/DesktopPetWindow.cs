@@ -37,7 +37,7 @@ internal sealed partial class DesktopPetWindow : Window
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
         int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0,
-        int PlaceAfterStillMs = 0, string[]? Greetings = null);
+        int PlaceAfterStillMs = 0, string[]? Greetings = null, Dictionary<string, ActivityRotation>? ActivityRotations = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -101,6 +101,7 @@ internal sealed partial class DesktopPetWindow : Window
         using var sprites = AssetLoader.Open(new Uri(AssetRoot, pack.SpriteSheet));
         _atlas = new Bitmap(sprites);
         _animations = pack.Animations;
+        ConfigureRotation(pack.ActivityRotations?.GetValueOrDefault(Working));
         _greetings = pack.Greetings is { Length: > 0 } greetings && greetings.All(name =>
             !string.IsNullOrWhiteSpace(name) && _animations.TryGetValue(name, out var clip)
             && !clip.Loop && clip.Frames.Length > 0) ? greetings : [Greet];
@@ -274,8 +275,9 @@ internal sealed partial class DesktopPetWindow : Window
         string next = working ? Working : Idle;
         if (_restingAnimation == next) return;
         _restingAnimation = next;
+        if (working) _workingTime.Start(); else _workingTime.Stop();
         bool resuming = working && (_isWaking || _animationName == _eventReactions.GetValueOrDefault("timer.paused"));
-        if ((_animations[_animationName].Loop || _isFidgeting || resuming) && _animationName != RestingLoop)
+        if ((_animations[_animationName].Loop || _isFidgeting || _playingDiversion || resuming) && _animationName != RestingLoop)
             Play(RestingLoop);
     }
 
@@ -301,7 +303,7 @@ internal sealed partial class DesktopPetWindow : Window
             || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
         bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer)
+        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer)
             || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
@@ -312,8 +314,17 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void AdvanceFrame()
     {
-        var animation = _animations[_animationName];
-        if (++_frameIndex < animation.Frames.Length)
+        var frames = CurrentClip.Frames;
+        bool onLookout = _animationName == Working && _rotation?.RestPoses is { Length: > 0 };
+        bool atEnd = _frameIndex == frames.Length - 1;
+        if (_animationName == Working && RestingLoop == Working && (!onLookout || atEnd) && TryPlayDiversion()) return;
+        if (onLookout && atEnd)
+        {
+            // Let the lookout settle until the next diversion or a user interaction.
+            _frameTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(250, _nextDiversion - _workingTime.ElapsedMilliseconds));
+            return;
+        }
+        if (++_frameIndex < frames.Length)
         {
             PresentFrame();
             return;
@@ -335,6 +346,9 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void StartAnimation(string animation, bool fidgeting = false)
     {
+        if (_playingDiversion && _rotation is { } rotation)
+            _nextDiversion = _workingTime.ElapsedMilliseconds + Delay(rotation.IntervalMs);
+        _playingDiversion = false;
         _isWaking = false;
         _isFidgeting = fidgeting;
         _animationName = animation;
@@ -352,7 +366,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void PresentFrame()
     {
-        var frame = _animations[_animationName].Frames[_frameIndex];
+        var frame = CurrentClip.Frames[_frameIndex];
         _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] : _frameImages[frame];
         _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
     }

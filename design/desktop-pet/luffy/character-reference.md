@@ -68,6 +68,8 @@ The progression runs from a single elastic limb to the whole body and its surrou
 
 ## Applying the references to Stopwatch
 
+For the running-timer flag, use Luffy’s first attempt in chapter 42 and episode 18. The black cloth has an oversized sloping straw hat above two uneven sockets. The jaw skews toward the lower left, with irregular lines across the teeth and four loose bone ends. In the reveal he grips the cloth by both top corners. Use the existing idle sprite for Luffy’s face, clothes, and proportions. [Shonen Jump’s manga panel](https://x.com/shonenjump/status/1313218760132775936) and [episode 18 still](https://image.tmdb.org/t/p/original/noFkel1ETkEypqNfRqAQbCDADIa.jpg).
+
 The current sprite pack uses 256×256 frames, a foot anchor at (128, 226), and a vest grip at (180, 42). Gear 5 plays for 1.51 seconds across 16 frames when a countdown finishes or a todo is completed. The sleep threshold is 60 seconds. [Current Luffy manifest](pet.json)
 
 1. **Start with a curious fidget before sleep.** Give Luffy a bored look, a little lean, then a quick spark of interest. Play it once during a quiet stretch. Let it yield to a nearby cursor, a grab, sleep, or a timer reaction. Keep the inactivity clock tied to actual interaction so the fidget leaves time for the nap.
@@ -75,3 +77,7 @@ The current sprite pack uses 256×256 frames, a foot anchor at (128, 226), and a
 3. **Try one playful elastic rehearsal.** The childhood Pistol attempt gives a short sequence with character even at small size. Use stretch, recoil, surprise, and recovery, with feet returning to the same spot. A deliberate interaction would make it easy to try.
 
 Keep idle, look, and reaction poses aligned at the foot anchor. For the held poses, align the cinched fabric at the grip so the cursor stays on it. Preview the full transition back to the current working or idle loop, and use exported GIFs or off-screen checks for review.
+
+For timer scenes, use the first idle frame as the size reference. In the 256-pixel cell, the upright hat starts near row 25, the brim spans about 139 pixels, and the sandals meet row 226. Register the character before framing a flag, fishing rod, or rolling barrel. Let the crown drop when Luffy crouches and the sandals lift when he hops. Build transition frames from the registered poses and compare the final standing pose directly with the chin scratch at the default 96-pixel display size.
+
+Time the running scenes on a 24 fps exposure sheet. Give a fast change of direction two or three ticks per drawing and hold the expression that lands the joke. For the flag reveal, Luffy pulls the corners inward, snaps his elbows out, then holds up the cloth. The bundle stays visible in his hands as he rolls it up. Play one inked drawing at full opacity for each exposure. Let his eyes lead the chin scratch and use the exact idle drawing at both ends of a scene.
