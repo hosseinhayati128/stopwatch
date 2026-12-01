@@ -233,6 +233,18 @@ internal static class DesktopPetChecks
             for (int frame = 0; frame < 6; frame++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle", "Luffy should return to idle after his break.");
 
+            Call(controller, "ToggleSessionStartPause", other);
+            Call(controller, "ResetSession", foreground);
+            Require(Animation(pet) == "pocket_reset" && foreground.LapTimes.Count == 0 && other.IsRunning,
+                "Reset must clear the selected timer immediately and play the pocket watch reaction while another timer runs.");
+            int resetFrames = FrameCount();
+            for (int frame = 0; frame < resetFrames; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "working" && pet.Position == drop, "Reset should return to lookout in place.");
+            Call(controller, "ResetSession", other);
+            Require(!other.IsRunning && Animation(pet) == "pocket_reset", "Reset must stop the last timer immediately.");
+            for (int frame = 0; frame < resetFrames; frame++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle" && pet.Position == drop, "Reset should settle to idle after the last timer stops.");
+
             var countdown = timers.Sessions[1];
             countdown.Mode = 2;
             countdown.CountdownInitialized = true;

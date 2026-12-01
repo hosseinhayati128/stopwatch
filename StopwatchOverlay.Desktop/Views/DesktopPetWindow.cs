@@ -302,9 +302,11 @@ internal sealed partial class DesktopPetWindow : Window
         bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
             || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
         bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
+        bool resetting = eventName == "timer.reset" && _animationName != Celebration;
+        bool showingReset = _animationName == _eventReactions.GetValueOrDefault("timer.reset");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer)
-            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed"))) return;
+        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !resetting && !showingReset)
+            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed" or "timer.reset"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
         {

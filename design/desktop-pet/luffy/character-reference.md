@@ -43,6 +43,12 @@ Compare the Japanese tracks when judging the vocal rhythm across ages. Crunchyro
 
 ## Punches, gears, and elastic motion
 
+### What makes the stretch read
+
+Luffy's body already has rubber properties in his base form. In chapter 1, Shanks holds his hand while Luffy walks away, so the distance between Luffy's shoulder and his held hand stretches the arm. Luffy can also supply the pull himself. In Gum-Gum Shield he uses one hand to pull the fingers of the other across his face. Gum-Gum Pistol uses the momentum of a swing, and the childhood practice scene shows how easily the recoil can get away from him. [Official character profile](https://one-piece.com/character/luffy/index.html), [chapter 1](https://shonenjumpplus.com/episode/10833519556325021794), [chapter 92](https://www.viz.com/shonenjump/one-piece-chapter-92/chapter/11212?action=read), [Pistol clip](https://www.youtube.com/watch?v=yB9shgf-PJ0), [chapter 589](https://shonenjumpplus.com/episode/13932016480028742093).
+
+The bottle scene in the anime-original special *Adventure in the Ocean's Navel* shows how a caught finger can set up an elastic gag. [Bottle scene from the first TV special](https://www.youtube.com/watch?v=PC8T1i3inHs)
+
 The progression runs from a single elastic limb to the whole body and its surroundings. In Wano, Luffy's fruit is revealed as the Human-Human Fruit, Model Nika, and the awakening is Gear 5. The most useful difference for an animator is that a surface can now squash and spring with him. Chief animation director Keiichi Ichikawa recalls that the staff used Tom & Jerry as a reference. Read a Gear 5 gag in three beats, with a clear set-up, an impossible stretch or bounce, and a visible recoil. [Wano volume 104](https://one-piece.com/comics/61005/index.html), [episode 1072](https://one-piece.com/anime/62948/index.html), [Ichikawa interview](https://fullfrontal.moe/keiichi-ichikawa/)
 
 | Technique or form | What changes visually | Reference |
@@ -67,6 +73,8 @@ The progression runs from a single elastic limb to the whole body and its surrou
 </details>
 
 ## Applying the references to Stopwatch
+
+For Reset, Luffy fishes a pocket stopwatch out of his shorts. His left hand keeps the dial upright while his right index finger presses the red top button. The needle returns to twelve on the press. He checks the dial, gives a sideways grin and pockets the watch. Keep the two hands readable and the feet in place. The timer resets as soon as the user presses Reset.
 
 For the running-timer flag, use Luffy’s first attempt in chapter 42 and episode 18. The black cloth has an oversized sloping straw hat above two uneven sockets. The jaw skews toward the lower left, with irregular lines across the teeth and four loose bone ends. In the reveal he grips the cloth by both top corners. Use the existing idle sprite for Luffy’s face, clothes, and proportions. [Shonen Jump’s manga panel](https://x.com/shonenjump/status/1313218760132775936) and [episode 18 still](https://image.tmdb.org/t/p/original/noFkel1ETkEypqNfRqAQbCDADIa.jpg).
 

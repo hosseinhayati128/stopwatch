@@ -987,6 +987,7 @@ public partial class ControllerWindow : Window
         RefreshTimerRail();
 
         UpdateOverlayStates();
+        _desktopPet?.PlayEventReaction("timer.reset");
     }
 
     private void AddLap()
