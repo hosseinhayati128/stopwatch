@@ -261,9 +261,10 @@ public partial class ControllerWindow
             DateTime? last = _settings.LastPeriodicReviewCompletedUtc is DateTime value ? ProjectTimeHistory.NormalizeUtc(value) : null;
             DateTime start = startUtc ?? (last.HasValue && last < now && now - last.Value <= TimeSpan.FromDays(1)
                 ? last.Value : now.AddMinutes(-Math.Clamp(_settings.PeriodicReviewIntervalMinutes, 1, 1440)));
+            bool saved = false;
             var review = new PeriodicReviewWindow(
                 start, now, _settings, _projectHistory.CreateView(now), _timerManager.Sessions,
-                SavePeriodicReview,
+                slots => saved = SavePeriodicReview(slots),
                 name =>
                 {
                     string canonical = _projectHistory.RegisterProject(name);
@@ -274,6 +275,7 @@ public partial class ControllerWindow
             review.Opened += (_, _) => _desktopPet?.SetActivityReviewOpen(true);
             review.Closed += (_, _) => _desktopPet?.SetActivityReviewOpen(false);
             await ShowTimerCommandDialog(review);
+            if (saved && !_isExiting) _desktopPet?.PlayEventReaction("review.saved");
         }
         catch (Exception ex)
         {
@@ -283,7 +285,7 @@ public partial class ControllerWindow
         finally { if (ReferenceEquals(service, _periodicReviewService)) service?.ResetPromptShowing(); }
     }
 
-    private void SavePeriodicReview(List<PeriodicReviewStopwatchSlot> slots)
+    private bool SavePeriodicReview(List<PeriodicReviewStopwatchSlot> slots)
     {
         foreach (var slot in slots.Where(slot => slot.HasChanged))
         {
@@ -298,13 +300,14 @@ public partial class ControllerWindow
             }
         }
         _projectHistory.DeduplicateIntervals();
-        _projectTimeStore.Save(_projectHistory);
+        bool historySaved = _previewMode || _projectTimeStore.Save(_projectHistory);
         _settings.LastPeriodicReviewCompletedUtc = DateTime.UtcNow;
         _periodicReviewService?.OnReviewCompleted(_settings.LastPeriodicReviewCompletedUtc.Value);
         if (_timerCommandDialog is PeriodicReviewWindow) _periodicReviewService?.BeginReview();
-        SettingsStore.Save(_settings);
-        ObsidianLogSync.SyncHistory(_projectHistory.CreateView(DateTime.UtcNow), _settings);
+        bool settingsSaved = _previewMode || SettingsStore.Save(_settings);
+        if (!_previewMode) ObsidianLogSync.SyncHistory(_projectHistory.CreateView(DateTime.UtcNow), _settings);
         _dashboardWindow?.RefreshData();
+        return historySaved && settingsSaved;
     }
 
     private async void SyncActivityWatchFromShortcut()

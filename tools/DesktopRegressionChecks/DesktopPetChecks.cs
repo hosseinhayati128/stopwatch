@@ -969,6 +969,26 @@ internal static class DesktopPetChecks
             ClockOverlayChecks.Pump(50);
         }
         Require(Animation(pet) == resting && pet.Position == position, "Closing review must restore the current resting loop in place.");
+
+        Call(controller, "OpenPeriodicReview");
+        var savingReview = (PeriodicReviewWindow)GetField(controller, "_timerCommandDialog")!;
+        try
+        {
+            Call(savingReview, "ExecuteSave", false);
+            ClockOverlayChecks.Pump(50);
+            Require(!savingReview.IsVisible && savingReview.SavedSlots != null, "Saving must complete and close Activity Review.");
+            Require(Animation(pet) == "captains_log" && pet.Position == position,
+                "A saved review must play the captain's log reaction in place.");
+            var clip = pet.GetType().GetProperty("CurrentClip", Hidden)!.GetValue(pet)!;
+            int frames = ((Array)clip.GetType().GetProperty("Frames")!.GetValue(clip)!).Length;
+            for (int i = (int)GetField(pet, "_frameIndex")!; i < frames; i++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == resting && pet.Position == position,
+                "The captain's log reaction must play once and return to the current resting loop.");
+        }
+        finally
+        {
+            if (savingReview.IsVisible) savingReview.Close();
+        }
     }
 
     private static object? Call(object target, string name, params object?[] args) =>

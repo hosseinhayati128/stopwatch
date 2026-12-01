@@ -76,6 +76,8 @@ The progression runs from a single elastic limb to the whole body and its surrou
 
 For Reset, Luffy fishes a pocket stopwatch out of his shorts. His left hand keeps the dial upright while his right index finger presses the red top button. The needle returns to twelve on the press. He checks the dial, gives a sideways grin and pockets the watch. Keep the two hands readable and the feet in place. The timer resets as soon as the user presses Reset.
 
+After Activity Review saves, Luffy steadies the captain's log in his left hand and presses his stamp onto the blank page. Hold the print reveal long enough to see the Straw Hat skull and crossbones. He shows it off with a proud grin, snaps the book shut and pockets it.
+
 For the running-timer flag, use Luffy’s first attempt in chapter 42 and episode 18. The black cloth has an oversized sloping straw hat above two uneven sockets. The jaw skews toward the lower left, with irregular lines across the teeth and four loose bone ends. In the reveal he grips the cloth by both top corners. Use the existing idle sprite for Luffy’s face, clothes, and proportions. [Shonen Jump’s manga panel](https://x.com/shonenjump/status/1313218760132775936) and [episode 18 still](https://image.tmdb.org/t/p/original/noFkel1ETkEypqNfRqAQbCDADIa.jpg).
 
 The current sprite pack uses 256×256 frames, a foot anchor at (128, 226), and a vest grip at (180, 42). Gear 5 plays for 1.51 seconds across 16 frames when a countdown finishes or a todo is completed. The sleep threshold is 60 seconds. [Current Luffy manifest](pet.json)
