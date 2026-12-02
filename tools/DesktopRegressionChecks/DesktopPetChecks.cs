@@ -337,6 +337,17 @@ internal static class DesktopPetChecks
             int compassFrames = FrameCount();
             for (int i = (int)GetField(pet, "_frameIndex")!; i < compassFrames; i++) Call(pet, "AdvanceFrame");
             Require(Animation(pet) == "idle" && pet.Position == closePosition, "The Log Pose must finish once in place.");
+            Call(controller, "ToggleCombinedOverlay");
+            Require(closingTimer.IsSeparated && Animation(pet) == "vivre_tear", "Separating an overlay must tear the Vivre Card.");
+            Call(pet, "AdvanceFrame");
+            Call(controller, "SeparateActiveSession");
+            Require((int)GetField(pet, "_frameIndex")! == 1, "An already separated timer must not restart the tear.");
+            Call(controller, "ToggleCombinedOverlay");
+            Require(!closingTimer.IsSeparated && Animation(pet) == "vivre_return", "Merging during the tear must recall the scrap.");
+            int returnFrames = FrameCount();
+            for (int i = 0; i < returnFrames; i++) Call(pet, "AdvanceFrame");
+            Call(controller, "MergeActiveSession");
+            Require(Animation(pet) == "idle" && pet.Position == closePosition, "The scrap must return once, in place.");
             Call(controller, "CloseSession", closingTimer);
             var cancelClose = (ConfirmationDialogWindow)GetField(controller, "_timerCommandDialog")!;
             Require(cancelClose.IsVisible && Animation(pet) == "idle", "Opening Close Timer must leave Luffy idle.");

@@ -302,10 +302,12 @@ internal sealed partial class DesktopPetWindow : Window
         bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
             || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
         bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
-        bool timerCommand = eventName is "timer.created" or "timer.reset" or "timer.closed";
+        bool timerCommand = eventName is "timer.created" or "timer.reset" or "timer.closed" or "overlay.separated" or "overlay.merged";
         bool showingTimerCommand = _animationName == _eventReactions.GetValueOrDefault("timer.created")
             || _animationName == _eventReactions.GetValueOrDefault("timer.reset")
-            || _animationName == _eventReactions.GetValueOrDefault("timer.closed");
+            || _animationName == _eventReactions.GetValueOrDefault("timer.closed")
+            || _animationName == _eventReactions.GetValueOrDefault("overlay.separated")
+            || _animationName == _eventReactions.GetValueOrDefault("overlay.merged");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
         if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
             || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && !timerCommand && eventName is not ("timer.started" or "timer.resumed"))) return;

@@ -675,6 +675,7 @@ public partial class ControllerWindow : Window
         UpdateOverlayStates();
         RefreshTimerRail();
         UpdateActiveTimerDisplay();
+        _desktopPet?.PlayEventReaction("overlay.separated");
     }
 
     private void MergeActiveSession()
@@ -690,6 +691,7 @@ public partial class ControllerWindow : Window
         UpdateOverlayStates();
         RefreshTimerRail();
         UpdateActiveTimerDisplay();
+        _desktopPet?.PlayEventReaction("overlay.merged");
     }
 
     private void SwitchSeparatedOverlay()
