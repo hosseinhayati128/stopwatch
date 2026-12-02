@@ -320,6 +320,60 @@ internal static class DesktopPetChecks
                 && settings.DesktopPetPosition == unavailable,
                 "An unavailable monitor must fall back to an on-screen position and keep the saved drop.");
             VerifyHoverTools(controller, pet, todos, settings);
+
+            var closePosition = pet.Position;
+            int timerCount = timers.Count;
+            Call(controller, "CreateNewTimer");
+            ((TimerNameWindow)GetField(controller, "_timerCommandDialog")!).Close();
+            ClockOverlayChecks.Pump(50);
+            Require(timers.Count == timerCount && Animation(pet) == "idle", "Canceling New Timer must skip the Log Pose.");
+            Call(controller, "CreateNewTimer");
+            var chooser = (TimerNameWindow)GetField(controller, "_timerCommandDialog")!;
+            chooser.FindControl<Button>("SaveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ClockOverlayChecks.Pump(50);
+            Require(timers.Count == timerCount + 1 && Animation(pet) == "log_pose",
+                "Creating a timer must play the Log Pose reaction.");
+            var closingTimer = timers.Active!;
+            int compassFrames = FrameCount();
+            for (int i = (int)GetField(pet, "_frameIndex")!; i < compassFrames; i++) Call(pet, "AdvanceFrame");
+            Require(Animation(pet) == "idle" && pet.Position == closePosition, "The Log Pose must finish once in place.");
+            Call(controller, "CloseSession", closingTimer);
+            var cancelClose = (ConfirmationDialogWindow)GetField(controller, "_timerCommandDialog")!;
+            Require(cancelClose.IsVisible && Animation(pet) == "idle", "Opening Close Timer must leave Luffy idle.");
+            cancelClose.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ClockOverlayChecks.Pump(50);
+            Require(timers.Sessions.Contains(closingTimer) && Animation(pet) == "idle",
+                "Canceling Close Timer must keep the timer and skip the send-off.");
+
+            foreach (bool otherRunning in new[] { false, true })
+            {
+                if (otherRunning)
+                {
+                    Call(controller, "ToggleSessionStartPause", other);
+                    int startFrames = FrameCount();
+                    for (int i = 0; i < startFrames; i++) Call(pet, "AdvanceFrame");
+                    Call(pet, "PlayEventReaction", "timer.lap");
+                    Require(Animation(pet) == "lap_salute", "The salute must be playing before confirming Close Timer.");
+                    closingTimer = timers.Create();
+                }
+
+                Call(controller, "CloseSession", closingTimer);
+                var close = (ConfirmationDialogWindow)GetField(controller, "_timerCommandDialog")!;
+                close.FindControl<Button>("ConfirmButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ClockOverlayChecks.Pump(50);
+                Require(!timers.Sessions.Contains(closingTimer) && timers.Active != closingTimer && other.IsRunning == otherRunning,
+                    "Confirming Close Timer must remove the selected timer and preserve the other timer's running state.");
+                Require(Animation(pet) == "paper_boat" && pet.Position == closePosition,
+                    "Confirming Close Timer must start the paper-boat send-off in place.");
+                int sendOffFrames = FrameCount();
+                for (int i = (int)GetField(pet, "_frameIndex")!; i < sendOffFrames; i++)
+                {
+                    Require(Animation(pet) == "paper_boat", "The send-off must play through its last frame.");
+                    Call(pet, "AdvanceFrame");
+                }
+                Require(Animation(pet) == (otherRunning ? "working" : "idle") && pet.Position == closePosition,
+                    "The send-off must play once and return to the expected loop in place.");
+            }
         }
         finally
         {

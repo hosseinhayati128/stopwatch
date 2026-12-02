@@ -302,11 +302,13 @@ internal sealed partial class DesktopPetWindow : Window
         bool startingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.started")
             || _animationName == _eventReactions.GetValueOrDefault("timer.resumed");
         bool switchingTimer = _animationName == _eventReactions.GetValueOrDefault("timer.switched");
-        bool resetting = eventName == "timer.reset" && _animationName != Celebration;
-        bool showingReset = _animationName == _eventReactions.GetValueOrDefault("timer.reset");
+        bool timerCommand = eventName is "timer.created" or "timer.reset" or "timer.closed";
+        bool showingTimerCommand = _animationName == _eventReactions.GetValueOrDefault("timer.created")
+            || _animationName == _eventReactions.GetValueOrDefault("timer.reset")
+            || _animationName == _eventReactions.GetValueOrDefault("timer.closed");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !resetting && !showingReset)
-            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && eventName is not ("timer.started" or "timer.resumed" or "timer.reset"))) return;
+        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
+            || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && !timerCommand && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
         {

@@ -1024,6 +1024,7 @@ public partial class ControllerWindow : Window
         RefreshTimerRail();
         UpdateActiveTimerDisplay();
         UpdateOverlayStates();
+        _desktopPet?.PlayEventReaction("timer.created");
     }
 
     private void SelectNextTimer()
@@ -1082,6 +1083,7 @@ public partial class ControllerWindow : Window
         RefreshTimerRail();
         UpdateActiveTimerDisplay();
         UpdateOverlayStates();
+        _desktopPet?.PlayEventReaction("timer.closed");
     }
 
     private async void OpenTimerEditor(TimerSession session)
