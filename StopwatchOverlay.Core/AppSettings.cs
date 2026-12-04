@@ -33,7 +33,8 @@ namespace StopwatchOverlay
         MergeOverlay = 22,
         NextSeparatedOverlay = 23,
         ShowAllClocks = 24,
-        ToggleActiveClocks = 25
+        ToggleActiveClocks = 25,
+        ControlDesktopPet = 26
     }
 
     // VirtualKey == 0 means the action is unbound (no global hotkey).
@@ -124,7 +125,10 @@ namespace StopwatchOverlay
         public int IdleMinutes { get; set; } = 5;
     }
 
-    public sealed record DesktopPetPosition(int X, int Y);
+    public sealed record DesktopPetPosition(int X, int Y)
+    {
+        public bool FeetAligned { get; init; }
+    }
 
     public class AppSettings
     {
@@ -229,6 +233,7 @@ namespace StopwatchOverlay
         private int _desktopPetSizePercent = DefaultDesktopPetSizePercent;
 
         public bool DesktopPetVisible { get; set; }
+        public bool DesktopPetUseWasd { get; set; }
         public DesktopPetPosition? DesktopPetPosition { get; set; }
         public int DesktopPetSizePercent
         {
@@ -415,7 +420,8 @@ namespace StopwatchOverlay
             [ShortcutAction.MergeOverlay] = ShortcutCommandMap.VK_KEY_M,
             [ShortcutAction.NextSeparatedOverlay] = ShortcutCommandMap.VK_KEY_J,
             [ShortcutAction.ShowAllClocks] = ShortcutCommandMap.VK_KEY_K,
-            [ShortcutAction.ToggleActiveClocks] = ShortcutCommandMap.VK_KEY_H
+            [ShortcutAction.ToggleActiveClocks] = ShortcutCommandMap.VK_KEY_H,
+            [ShortcutAction.ControlDesktopPet] = ShortcutCommandMap.VK_KEY_4
         };
 
         public static Dictionary<NoteCommandAction, uint> DefaultNoteCommandModeKeys() => new()
@@ -463,6 +469,9 @@ namespace StopwatchOverlay
         public void EnsureCommandModeKeys()
         {
             CommandModeKeys ??= DefaultCommandModeKeys();
+            if (!CommandModeKeys.ContainsKey(ShortcutAction.ControlDesktopPet) &&
+                CommandModeKeys.Values.Any(static key => key is ShortcutCommandMap.VK_KEY_4 or 0x64))
+                CommandModeKeys[ShortcutAction.ControlDesktopPet] = 0;
             var defCmd = DefaultCommandModeKeys();
             foreach (var kvp in defCmd)
             {
@@ -554,6 +563,7 @@ namespace StopwatchOverlay
             ShortcutAction.SeparateOverlay => "Separate overlay",
             ShortcutAction.MergeOverlay => "Merge overlay",
             ShortcutAction.NextSeparatedOverlay => "Switch focus between overlays",
+            ShortcutAction.ControlDesktopPet => "Control Luffy",
             _ => action.ToString()
         };
 

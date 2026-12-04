@@ -66,7 +66,7 @@ internal sealed partial class DesktopPetWindow
 
     private void ShowTools()
     {
-        if (!IsVisible || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
+        if (!IsVisible || _movement != null || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
         ToolsOpened?.Invoke();
         RefreshTools?.Invoke();
         _toolsPopup.IsOpen = true;

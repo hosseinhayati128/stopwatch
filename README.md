@@ -49,6 +49,12 @@ Stopwatch Overlay places customizable timers on top of all your windows — incl
 
 ## Interface previews
 
+### Luffy on the desktop
+
+![Luffy running, jumping onto a ledge, and landing](design/desktop-pet/luffy/run-jump.gif)
+
+Click Luffy to take control, or press **Win+F2** and then **4**. Use **← / →** to run, **↑** to jump, and **↓** to drop through a ledge. Right-click Luffy and choose **Movement keys** to switch to WASD. Click elsewhere or press **Esc** to leave play.
+
 ### Settings: your panels and clock, styled independently
 
 <p align="center">

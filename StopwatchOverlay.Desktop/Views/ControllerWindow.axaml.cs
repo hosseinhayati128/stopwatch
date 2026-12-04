@@ -423,7 +423,7 @@ public partial class ControllerWindow : Window
                     || action is ShortcutAction.OpenController or ShortcutAction.OpenDashboard or ShortcutAction.NewTimer
                     or ShortcutAction.RenameTimer or ShortcutAction.EditTimer or ShortcutAction.AddRecord
                     or ShortcutAction.CloseTimer or ShortcutAction.ShowAllClocks or ShortcutAction.PeriodicReview
-                    or ShortcutAction.SyncActivityWatch)
+                    or ShortcutAction.SyncActivityWatch or ShortcutAction.ControlDesktopPet)
                 {
                     ExitShortcutCommandMode();
                 }
@@ -513,6 +513,10 @@ public partial class ControllerWindow : Window
                 break;
             case ShortcutAction.ToggleActiveClocks:
                 ToggleActiveClocksShelf();
+                break;
+            case ShortcutAction.ControlDesktopPet:
+                if (_desktopPet == null) SetDesktopPetVisible(true);
+                _desktopPet?.ToggleKeyboardControl();
                 break;
             case ShortcutAction.ToggleCombinedOverlay:
                 ToggleCombinedOverlay();

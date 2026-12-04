@@ -28,7 +28,7 @@ internal sealed partial class DesktopPetWindow
     private void RefreshLookTimer()
     {
         bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
-        if (IsVisible && (watchingIdle || _isFidgeting || IsSleeping))
+        if (IsVisible && !IsKeyboardControlled && (watchingIdle || _isFidgeting || IsSleeping))
             _lookTimer.Start();
         else
             _lookTimer.Stop();
@@ -49,7 +49,7 @@ internal sealed partial class DesktopPetWindow
     private void UpdateGlance(Point? pointer)
     {
         bool canGlance = IsVisible && _animationName == Idle && _lookFrames.Length > 0
-            && _dragPress == null && !_dragMoved && ContextMenu?.IsOpen != true;
+            && !IsKeyboardControlled && _dragPress == null && !_dragMoved && ContextMenu?.IsOpen != true;
         int next = canGlance && pointer is { } point ? SelectLookDirection(point) : -1;
         if (next == _lookIndex) return;
         _lookIndex = next;

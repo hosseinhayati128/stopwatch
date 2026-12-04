@@ -58,6 +58,7 @@ public partial class ShortcutsWindow : Window
         (ShortcutAction.NextSeparatedOverlay, "Switch focus between separated overlays and herd"),
         (ShortcutAction.ShowAllClocks, "Show all clocks to choose directly"),
         (ShortcutAction.ToggleActiveClocks, "Show running clocks bar under overlay"),
+        (ShortcutAction.ControlDesktopPet, "Start or stop keyboard control of Luffy"),
     ];
 
     private static readonly (NoteCommandAction Action, string Description)[] WinF3Actions =

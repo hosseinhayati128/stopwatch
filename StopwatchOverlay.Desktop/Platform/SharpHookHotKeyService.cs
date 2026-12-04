@@ -13,11 +13,18 @@ public sealed class SharpHookHotKeyService : IHotKeyService
     private readonly IGlobalHook? _hook;
     private readonly WindowsShortcutHook? _windowsHook;
     private readonly ConcurrentDictionary<ShortcutAction, (uint Modifiers, uint VirtualKey)> _registered = new();
-    private readonly ConcurrentDictionary<uint, bool> _pressedKeys = new();
+    private enum KeyOwner { Foreground, Command, Pet }
+    private readonly ConcurrentDictionary<uint, KeyOwner> _pressedKeys = new();
+    private Func<uint, bool, bool>? _petKeyHandler;
     private int _disposed;
 
     public event EventHandler<ShortcutAction>? HotKeyPressed;
     public event EventHandler<uint>? CommandKeyPressed;
+    internal event EventHandler<MouseHookEventArgs> DesktopMousePressed
+    {
+        add { if (_hook != null) _hook.MousePressed += value; }
+        remove { if (_hook != null) _hook.MousePressed -= value; }
+    }
     private volatile bool _isInCommandMode;
     public bool IsInCommandMode { get => _isInCommandMode; set => _isInCommandMode = value; }
 
@@ -69,6 +76,22 @@ public sealed class SharpHookHotKeyService : IHotKeyService
         IsInCommandMode = false;
     }
 
+    internal bool TryCapturePetKeys(Func<uint, bool, bool> handler)
+    {
+        if (_windowsHook == null || Volatile.Read(ref _disposed) != 0) return false;
+        try { _windowsHook.EnsureStarted(); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            CrashLogger.LogRecoverable(ex, "SharpHookHotKeyService.TryCapturePetKeys");
+            return false;
+        }
+        Volatile.Write(ref _petKeyHandler, handler);
+        return true;
+    }
+
+    internal void ReleasePetKeys(Func<uint, bool, bool> handler) =>
+        Interlocked.CompareExchange(ref _petKeyHandler, null, handler);
+
     private void OnKeyPressed(object? sender, KeyboardHookEventArgs e)
     {
         uint vk = MapKeyCodeToVirtualKey(e.Data.KeyCode);
@@ -87,8 +110,8 @@ public sealed class SharpHookHotKeyService : IHotKeyService
 
     private bool Press(uint key, uint vk, uint mods)
     {
-        if (!_pressedKeys.TryAdd(key, false))
-            return OperatingSystem.IsWindows() && _pressedKeys.TryGetValue(key, out bool captured) && captured;
+        if (!_pressedKeys.TryAdd(key, KeyOwner.Foreground))
+            return OperatingSystem.IsWindows() && _pressedKeys.TryGetValue(key, out var owner) && owner != KeyOwner.Foreground;
 
         foreach (var (action, binding) in _registered)
         {
@@ -99,14 +122,26 @@ public sealed class SharpHookHotKeyService : IHotKeyService
             return false;
         }
 
-        if (!IsInCommandMode) return false;
-        _pressedKeys[key] = true;
-        CommandKeyPressed?.Invoke(this, vk);
-        return OperatingSystem.IsWindows();
+        if (IsInCommandMode)
+        {
+            _pressedKeys[key] = KeyOwner.Command;
+            CommandKeyPressed?.Invoke(this, vk);
+            return OperatingSystem.IsWindows();
+        }
+        if (mods == 0 && Volatile.Read(ref _petKeyHandler)?.Invoke(vk, true) == true)
+        {
+            _pressedKeys[key] = KeyOwner.Pet;
+            return true;
+        }
+        return false;
     }
 
-    private bool Release(uint key) =>
-        _pressedKeys.TryRemove(key, out bool captured) && captured && OperatingSystem.IsWindows();
+    private bool Release(uint key)
+    {
+        if (!_pressedKeys.TryRemove(key, out var owner) || owner == KeyOwner.Foreground) return false;
+        if (owner == KeyOwner.Pet) Volatile.Read(ref _petKeyHandler)?.Invoke(key, false);
+        return OperatingSystem.IsWindows();
+    }
 
     private void OnKeyReleased(object? sender, KeyboardHookEventArgs e) =>
         e.SuppressEvent = Release((uint)e.Data.KeyCode);
@@ -216,6 +251,7 @@ public sealed class SharpHookHotKeyService : IHotKeyService
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Volatile.Write(ref _petKeyHandler, null);
         _registered.Clear();
         _pressedKeys.Clear();
         _windowsHook?.Dispose();

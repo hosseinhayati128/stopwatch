@@ -1,0 +1,510 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media.Imaging;
+using StopwatchOverlay;
+using StopwatchOverlay.Desktop.Platform;
+using StopwatchOverlay.Desktop.Views;
+using StopwatchOverlay.Platform;
+using PetKey = Avalonia.Input.Key;
+
+internal static class DesktopPetControlChecks
+{
+    private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static readonly Assembly Desktop = typeof(ControllerWindow).Assembly;
+
+    internal static void RunMovement()
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", throwOnError: true)!;
+        var platforms = PlatformArray((220, 500, 485));
+        var pet = Activator.CreateInstance(type, Internal, null,
+            [new PixelRect(0, 0, 640, 640), 96, 1d, new PixelPoint(256, 544)], null)!;
+        var position = type.GetProperty("Position", Internal)!;
+        var surface = type.GetProperty("Surface", Internal)!;
+        var step = type.GetMethod("Step", Internal)!;
+        PixelPoint At() => (PixelPoint)position.GetValue(pet)!;
+        string On() => surface.GetValue(pet)!.ToString()!;
+        void Move(int count, int horizontal = 0, bool jump = false, bool drop = false, Array? geometry = null)
+        {
+            for (int i = 0; i < count; i++)
+                step.Invoke(pet, [1d / 60, horizontal, jump && i == 0, drop && i == 0, geometry ?? platforms]);
+        }
+
+        Move(20, jump: true);
+        Require(At().Y < 389, "Jump must clear the platform from below.");
+        Move(75);
+        Require(On() == "Platform" && At().Y == 389, "Descending feet must land on the platform's top edge.");
+        Move(70, drop: true);
+        Require(On() == "Floor" && At().Y == 544, "Down must drop through the platform to the floor.");
+        Move(100, horizontal: -1);
+        Require(On() == "Floor" && At() == new PixelPoint(0, 544), "The left wall must stop horizontal travel.");
+        Move(15, horizontal: -1, jump: true);
+        Require(On() == "Air" && At().X == 0 && At().Y < 544, "Luffy must be able to jump beside a wall.");
+        Move(90, horizontal: -1);
+        Require(On() == "Floor" && At().Y == 544, "Holding toward a wall must not suspend Luffy.");
+        Move(160, horizontal: 1);
+        Require(On() == "Floor" && At() == new PixelPoint(544, 544), "The right wall must stop horizontal travel.");
+
+        pet = Activator.CreateInstance(type, Internal, null,
+            [new PixelRect(-480, 20, 480, 245), 96, 1d, new PixelPoint(-96, 169)], null)!;
+        Move(60, horizontal: 1);
+        bool hitCeiling = false;
+        for (int i = 0; i < 80; i++)
+        {
+            Move(1, horizontal: 1, jump: i == 0);
+            Require(At().Y >= 20 && At().X == -96, "Luffy must remain inside a monitor with a negative origin.");
+            hitCeiling |= At().Y == 20 && On() == "Air";
+        }
+        Require(hitCeiling && On() == "Floor" && At().Y == 169, "Hitting the ceiling must interrupt ascent and lead to a fall.");
+
+        pet = Activator.CreateInstance(type, Internal, null,
+            [new PixelRect(0, 0, 640, 640), 96, 1d, new PixelPoint(256, 544)], null)!;
+        Move(90, jump: true);
+        Move(90, horizontal: 1);
+        Require(On() == "Floor", "Walking beyond the end of a ledge must lead to a fall.");
+        Move(60, horizontal: -1);
+        Move(90, jump: true);
+        Move(90, geometry: PlatformArray());
+        Require(On() == "Floor", "A removed platform cannot keep supporting Luffy.");
+
+        var empty = PlatformArray();
+        var pose = type.GetProperty("Pose", Internal)!;
+        (string? Clip, int Frame) Pose() => ((string?, int))pose.GetValue(pet)!;
+        var jumpPoses = new List<(string?, int)>();
+        for (int tick = 0; tick < 90; tick++)
+        {
+            Move(1, jump: tick == 0, geometry: empty);
+            if (tick == 0) Require(At().Y == 544, "The knee bend must happen on the floor.");
+            if (jumpPoses.Count == 0 || jumpPoses[^1] != Pose()) jumpPoses.Add(Pose());
+        }
+        Require(jumpPoses.SequenceEqual(new (string?, int)[] {
+            ("control_jump_", 0), ("control_jump_", 1), ("control_jump_", 2), ("control_jump_", 3),
+            ("control_fall_", 0), ("control_fall_", 1), ("control_land_", 0), ("control_land_", 1), (null, 0)
+        }), "A complete jump must show a gather, push, rise, apex, opening, reach, impact and recovery.");
+        var stride = new HashSet<int>();
+        for (int tick = 0; tick < 26; tick++)
+        {
+            Move(1, horizontal: tick < 13 ? -1 : 1, geometry: empty);
+            Require(Pose().Clip == "control_walk_", "Running must retain its gait through a turn.");
+            stride.Add(Pose().Frame);
+        }
+        Require(stride.SetEquals(Enumerable.Range(0, 8)), "Running must use both full half-strides.");
+    }
+
+    private static Array PlatformArray(params (int Left, int Right, int Top)[] ledges)
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Platform.DesktopPetPlatform", throwOnError: true)!;
+        var array = Array.CreateInstance(type, ledges.Length);
+        for (int i = 0; i < ledges.Length; i++)
+            array.SetValue(Activator.CreateInstance(type, ledges[i].Left, ledges[i].Right, ledges[i].Top), i);
+        return array;
+    }
+
+    internal static void RunPaintedEdges()
+    {
+        var scannerType = Desktop.GetType("StopwatchOverlay.Desktop.Platform.DesktopPetScreenEdges", true)!;
+        var movement = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
+        var area = new PixelRect(0, 0, 320, 220);
+        var start = new PixelPoint(128, 16);
+        nint dc = 0, bitmap = 0, previous = 0;
+        bool dividerVisible = true;
+        try
+        {
+            Func<PixelRect, int[], bool> read;
+            if (OperatingSystem.IsWindows())
+            {
+                // A private memory DC exercises the actual BitBlt path without copying the user's screen.
+                dc = CreateCompatibleDC(0);
+                bitmap = CreateBitmap(area.Width, area.Height, 1, 1, 0);
+                previous = SelectObject(dc, bitmap);
+                Require(dc != 0 && bitmap != 0 && previous != 0, "Could not create the painted fixture.");
+                var reader = Desktop.GetType("StopwatchOverlay.Desktop.Platform.WindowsPetPixels", true)!
+                    .GetMethod("ReadFromDC", BindingFlags.Static | BindingFlags.NonPublic)!;
+                read = (region, pixels) =>
+                {
+                    if (!PatBlt(dc, 0, 0, 320, 220, 0x00000042)) return false;
+                    if (dividerVisible && !PatBlt(dc, 95, 98, 115, 1, 0x00FF0062)) return false;
+                    if (!PatBlt(dc, 70, 145, 180, 34, 0x00FF0062) ||
+                        !PatBlt(dc, 144, 62, 2, 28, 0x00FF0062)) return false;
+                    return (bool)reader.Invoke(null, [dc, region, pixels])!;
+                };
+            }
+            else
+            {
+                read = (region, pixels) =>
+                {
+                    for (int y = 0; y < region.Height; y++)
+                        for (int x = 0; x < region.Width; x++)
+                        {
+                            int sx = region.X + x, sy = region.Y + y;
+                            bool lit = (dividerVisible && sy == 98 && sx is >= 95 and < 210) ||
+                                (sy is >= 145 and < 179 && sx is >= 70 and < 250) ||
+                                (sy is >= 62 and < 90 && sx is >= 144 and < 146);
+                            pixels[y * region.Width + x] = lit ? 0xFFFFFF : 0;
+                        }
+                    return true;
+                };
+            }
+
+            var scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [read], null)!;
+            var scan = scannerType.GetMethod("Update", Internal)!;
+            var pet = Activator.CreateInstance(movement, Internal, null, [area, 32, 1d, start], null)!;
+            var step = movement.GetMethod("Step", Internal)!;
+            PixelPoint At() => (PixelPoint)movement.GetProperty("Position", Internal)!.GetValue(pet)!;
+            void Fall(bool drop = false)
+            {
+                for (int i = 0; i < 80; i++)
+                {
+                    var edges = scan.Invoke(scanner, [area, At(), 32, 1d]);
+                    step.Invoke(pet, [1d / 60, 0, false, i == 0 && drop, edges]);
+                }
+            }
+            Fall();
+            Require(At().Y + 32 == 98, $"Luffy's feet missed the single-pixel divider (feet at {At().Y + 32}).");
+            ClockOverlayChecks.Pump(100);
+            Fall();
+            Require(At().Y + 32 == 98, "A fresh sample taken at foot level lost the divider.");
+            for (int i = 0; i < 8; i++)
+                step.Invoke(pet, [1d / 60, 1, false, false, scan.Invoke(scanner, [area, At(), 32, 1d])]);
+            Require(At().X > start.X + 25 && At().Y + 32 == 98, "Luffy must walk along the painted line.");
+            Fall(drop: true);
+            Require(At().Y + 32 == 145, "Dropping must clear both sides of the divider and land on the panel.");
+            dividerVisible = false;
+            pet = Activator.CreateInstance(movement, Internal, null, [area, 32, 1d, start], null)!;
+            ClockOverlayChecks.Pump(100);
+            Fall();
+            Require(At().Y + 32 == 145, "An erased divider or short vertical stroke must not catch Luffy.");
+            // A long dark-theme separator can be only a few RGB levels above its background.
+            Func<PixelRect, int[], bool> faintLine = (region, pixels) =>
+            {
+                Array.Fill(pixels, 0x202020);
+                int row = 111 - region.Y;
+                if (row >= 0 && row < region.Height) Array.Fill(pixels, 0x272727, row * region.Width, region.Width);
+                return true;
+            };
+            scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [faintLine], null)!;
+            pet = Activator.CreateInstance(movement, Internal, null, [area, 32, 1d, start], null)!;
+            Fall();
+            Require(At().Y + 32 == 111, "A long, low-contrast divider should support Luffy.");
+
+            bool panelVisible = true;
+            Func<PixelRect, int[], bool> shadowedPanel = (region, pixels) =>
+            {
+                for (int y = 0; y < region.Height; y++)
+                {
+                    int row = region.Y + y;
+                    int color = panelVisible ? row switch
+                    {
+                        95 => 0x686868, 96 => 0x606060, 97 => 0x585858, >= 98 => 0xCCCCCC, _ => 0x707070
+                    } : 0xCCCCCC;
+                    Array.Fill(pixels, color, y * region.Width, region.Width);
+                }
+                // Simulate the sandal covering the reference row while Luffy stands on the line.
+                if (region.Y == 97) Array.Fill(pixels, 0x151515, At().X + 6 - region.X, 22);
+                return true;
+            };
+            scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [shadowedPanel], null)!;
+            pet = Activator.CreateInstance(movement, Internal, null, [area, 32, 1d, start], null)!;
+            Fall();
+            Require(At().Y + 32 == 98, "The solid panel border must win over the shadow above it.");
+            ClockOverlayChecks.Pump(100);
+            Fall();
+            Require(At().Y + 32 == 98, "A sandal covering the edge must retain its support.");
+            panelVisible = false;
+            ClockOverlayChecks.Pump(100);
+            Fall();
+            Require(At().Y + 32 == area.Bottom, "An erased edge must not survive as a phantom sandal-shaped ledge.");
+        }
+        finally
+        {
+            if (previous != 0) SelectObject(dc, previous);
+            if (bitmap != 0) DeleteObject(bitmap);
+            if (dc != 0) DeleteDC(dc);
+        }
+    }
+
+    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] private static extern nint CreateBitmap(int width, int height, uint planes, uint bitsPerPixel, nint bits);
+    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint dc, nint obj);
+    [DllImport("gdi32.dll")] private static extern bool PatBlt(nint dc, int x, int y, int width, int height, uint operation);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint obj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(nint dc);
+
+    internal static void RunKeys()
+    {
+        Require(ShortcutCommandMap.TryGetAction('4', out var action) && action.ToString() == "ControlDesktopPet",
+            "The default timer chord 4 must select Luffy controls.");
+        var settings = new AppSettings();
+        settings.CommandModeKeys.Remove(action);
+        settings.CommandModeKeys[ShortcutAction.Lap] = '4';
+        settings.EnsureCommandModeKeys();
+        Require(settings.CommandModeKeys[action] == 0 && settings.CommandModeKeys[ShortcutAction.Lap] == '4',
+            "Adding Luffy's shortcut must preserve a custom binding already using 4.");
+
+        if (!OperatingSystem.IsWindows()) return;
+        using var service = (SharpHookHotKeyService)Activator.CreateInstance(typeof(SharpHookHotKeyService),
+            Internal, null, [false], null)!;
+        var handlerField = typeof(SharpHookHotKeyService).GetField("_petKeyHandler", Internal)!;
+        var onKey = typeof(SharpHookHotKeyService).GetMethod("OnWindowsKey", Internal)!;
+        var received = new List<bool>();
+        handlerField.SetValue(service, (Func<uint, bool, bool>)((key, down) =>
+        {
+            if (key != 0x25) return false;
+            received.Add(down);
+            return true;
+        }));
+        bool Key(uint key, bool pressed, uint modifiers = 0) => (bool)onKey.Invoke(service, [key, pressed, modifiers])!;
+        Require(!Key(0x25, true, Shortcut.MOD_CONTROL) && !Key(0x25, false), "Modified keys must reach the foreground app.");
+        Require(!Key('X', true) && !Key('X', false), "Unrelated typing must reach the foreground app.");
+        Require(Key(0x25, true) && Key(0x25, true) && Key(0x25, false) && received.SequenceEqual([true, false]),
+            "A held movement key must have one press and release, both consumed.");
+        Require(Key(0x25, true), "Supported control key should be captured.");
+        handlerField.SetValue(service, null);
+        Require(Key(0x25, true) && Key(0x25, false) && !Key(0x25, true) && !Key(0x25, false),
+            "Finishing play must consume the remainder of an active press and let the next press through.");
+    }
+
+    internal static void RunSoleAlignment()
+    {
+        var oldPosition = System.Text.Json.JsonSerializer.Deserialize<DesktopPetPosition>("""{"X":80,"Y":80}""");
+        Require(oldPosition is { X: 80, Y: 80, FeetAligned: false }, "Existing dragged positions must retain their original placement.");
+        var grounded = oldPosition! with { FeetAligned = true };
+        var saved = System.Text.Json.JsonSerializer.Serialize(grounded);
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetWindow", true)!;
+        var pet = (Window)Activator.CreateInstance(type, Internal, null, [System.Text.Json.JsonSerializer.Deserialize<DesktopPetPosition>(saved), 100], null)!;
+        try
+        {
+            pet.Show();
+            foreach (int percent in new[] { 50, 100, 200 })
+            {
+                Call(pet, "SetDisplaySize", percent);
+                ClockOverlayChecks.Pump(60);
+                foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left", "control_land_right" })
+                {
+                    Call(pet, "Play", pose);
+                    int count = pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 : 2;
+                    for (int i = 0; i < count; i++)
+                    {
+                        type.GetField("_frameIndex", Internal)!.SetValue(pet, i);
+                        Call(pet, "PresentFrame");
+                        foreach (double scale in new[] { 1d, 1.25, 1.5 })
+                        {
+                            int side = (int)Math.Round(pet.Height * scale);
+                            using var image = new RenderTargetBitmap(new PixelSize(side, side), new Vector(96 * scale, 96 * scale));
+                            image.Render((Control)pet.Content!);
+                            // Count visible sandal pixels in the final physical row of the overlay.
+                            var row = GC.AllocateArray<byte>(side * 8, pinned: true);
+                            image.CopyPixels(new PixelRect(0, side - 2, side, 2), Marshal.UnsafeAddrOfPinnedArrayElement(row, 0), row.Length, side * 4);
+                            bool planted = Enumerable.Range(0, side).Any(x => row[(side + x) * 4 + 3] >= 48);
+                            bool flight = count == 8 && i % 4 == 3;
+                            Require(planted != flight,
+                                $"Unexpected sandal contact in {pose} frame {i}, size {percent}%, scale {scale}.");
+                        }
+                    }
+                }
+            }
+        }
+        finally { pet.Close(); }
+    }
+
+    internal static void RunPetControls()
+    {
+        var settings = new AppSettings();
+        var controller = (ControllerWindow)Activator.CreateInstance(typeof(ControllerWindow), Internal, null, [settings], null)!;
+        var previousHook = PlatformServices.HotKey;
+        using var nativeHook = OperatingSystem.IsWindows() ? new SharpHookHotKeyService() : null;
+        if (nativeHook != null) PlatformServices.HotKey = nativeHook;
+        try
+        {
+            controller.Show();
+            Call(controller, "OnHotKeyPressed", null, ShortcutAction.CommandLeader);
+            ClockOverlayChecks.Pump(40);
+            Call(controller, "OnCommandKeyPressed", null, (uint)'4');
+            ClockOverlayChecks.Pump(80);
+            var pet = (Window)controller.GetType().GetField("_desktopPet", Internal)!.GetValue(controller)!;
+            bool Controlling() => (bool)pet.GetType().GetProperty("IsKeyboardControlled", Internal)!.GetValue(pet)!;
+            bool KeyEvent(PetKey key, uint virtualKey, bool pressed)
+            {
+                if (nativeHook != null)
+                    return (bool)Call(nativeHook, "OnWindowsKey", virtualKey, pressed, 0u)!;
+                var args = new KeyEventArgs { RoutedEvent = pressed ? InputElement.KeyDownEvent : InputElement.KeyUpEvent, Key = key };
+                pet.RaiseEvent(args);
+                return args.Handled;
+            }
+            Require(Controlling() && pet.IsVisible, "Win+F2, 4 must reveal Luffy and enable play.");
+            var before = pet.Position;
+            Require(KeyEvent(PetKey.Left, 0x25, true), $"Luffy did not handle the left arrow (active={Controlling()}).");
+            WaitUntil(() => pet.Position.X < before.X);
+            KeyEvent(PetKey.Left, 0x25, false);
+            Require(pet.Position.X < before.X, $"The left arrow must move Luffy left (before={before}, after={pet.Position}, active={Controlling()}).");
+            KeyEvent(PetKey.Escape, 0x1B, true);
+            WaitUntil(() => !Controlling());
+            KeyEvent(PetKey.Escape, 0x1B, false);
+            Require(!Controlling() && settings.DesktopPetPosition?.X == pet.Position.X, "Esc must end play and save Luffy's location.");
+
+            var menu = pet.ContextMenu!;
+            Call(controller, "PopulateDesktopPetMenu", menu);
+            var keys = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Movement keys"));
+            keys.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "WASD"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(settings.DesktopPetUseWasd, "The context menu did not save WASD.");
+            var mouse = new Avalonia.Input.Pointer(9, PointerType.Mouse, true);
+            TodoReorderChecks.Press(pet, mouse, pet);
+            TodoReorderChecks.Release(pet, mouse, pet, new Point(48, 48));
+            Require(Controlling(), "Clicking without dragging must enable keyboard play.");
+            var screen = pet.Screens.ScreenFromVisual(pet) ?? pet.Screens.Primary!;
+            int clientBottom = pet.PointToScreen(new Point(0, pet.ClientSize.Height)).Y;
+            pet.Position = new PixelPoint(screen.WorkingArea.X + screen.WorkingArea.Width / 2,
+                screen.WorkingArea.Bottom - (clientBottom - pet.Position.Y));
+            ClockOverlayChecks.Pump(40);
+            before = pet.Position;
+            KeyEvent(PetKey.Left, 0x25, true);
+            ClockOverlayChecks.Pump(70);
+            KeyEvent(PetKey.Left, 0x25, false);
+            Require(pet.Position == before, "The arrow keys must yield to the selected WASD layout.");
+            Require(KeyEvent(PetKey.A, 'A', true), "Luffy did not handle A in WASD mode.");
+            WaitUntil(() => pet.Position.X < before.X);
+            KeyEvent(PetKey.A, 'A', false);
+            Require(pet.Position.X < before.X, "The chosen A key must move Luffy left.");
+            if (nativeHook != null)
+            {
+                Require(KeyEvent(PetKey.D, 'D', true), "D must be held before the outside click.");
+                Call(controller, "PopulateDesktopPetMenu", menu);
+                var stopItem = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Stop controlling Luffy (Esc)"));
+                var observer = pet.GetType().GetField("_windowsClicks", Internal)!.GetValue(pet)!;
+                var hook = (Delegate)observer.GetType().GetField("_callback", Internal)!.GetValue(observer)!;
+                // Run the installed observer against an outside point, without injecting system input.
+                var point = GC.AllocateArray<int>(8, pinned: true);
+                point[0] = before.X - 300;
+                point[1] = before.Y - 200;
+                var data = Marshal.UnsafeAddrOfPinnedArrayElement(point, 0);
+                hook.DynamicInvoke(0, (nint)0x0200, data);
+                Require(Controlling(), "Moving the mouse outside must not leave play.");
+                hook.DynamicInvoke(0, (nint)0x0201, data);
+                Require(!KeyEvent(PetKey.A, 'A', true), "The clicked app must immediately receive new movement-key presses.");
+                KeyEvent(PetKey.A, 'A', false);
+                WaitUntil(() => !Controlling());
+                Require(!Controlling() && settings.DesktopPetPosition == new DesktopPetPosition(pet.Position.X, pet.Position.Y) { FeetAligned = true },
+                    "Outside press must exit and save the grounded position with the sandals still aligned.");
+                stopItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Require(!Controlling(), "Clicking the open Stop menu item must not re-enter play after dismissal.");
+                Require(KeyEvent(PetKey.D, 'D', false), "A key already owned by the pet must finish cleanly.");
+                Require(!KeyEvent(PetKey.D, 'D', true) && !KeyEvent(PetKey.D, 'D', false), "The next D must reach the clicked app.");
+                Call(pet, "ToggleKeyboardControl");
+            }
+            KeyEvent(PetKey.Escape, 0x1B, true);
+            WaitUntil(() => !Controlling());
+            KeyEvent(PetKey.Escape, 0x1B, false);
+            Require(!Controlling(), "Escape must end WASD play too.");
+        }
+        finally
+        {
+            controller.Close();
+            PlatformServices.HotKey = previousHook;
+        }
+    }
+
+    internal static void RunLocomotionPlayback()
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetWindow", true)!;
+        var pet = (Window)Activator.CreateInstance(type, Internal, null, [null, 100], null)!;
+        var motion = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
+        var runner = Activator.CreateInstance(motion, Internal, null,
+            [new PixelRect(0, 0, 1200, 700), 96, 1d, new PixelPoint(550, 604)], null)!;
+        var step = motion.GetMethod("Step", Internal)!;
+        var pose = motion.GetProperty("Pose", Internal)!;
+        var empty = PlatformArray();
+        var cel = type.GetField("_frameIndex", Internal)!;
+        var clip = type.GetField("_animationName", Internal)!;
+        var art = (Image)type.GetField("_sprite", Internal)!.GetValue(pet)!;
+        var drawings = new HashSet<PixelRect>();
+        try
+        {
+            pet.Show();
+            type.GetField("_movement", Internal)!.SetValue(pet, runner);
+            for (int tick = 0; tick < 240; tick++)
+            {
+                int direction = tick < 120 ? 1 : -1;
+                step.Invoke(runner, [1d / 60, direction, tick is 35 or 155, false, empty]);
+                Call(pet, "UpdateMovementPose", runner);
+                var (name, index) = ((string?, int))pose.GetValue(runner)!;
+                string expected = name + (direction == 1 ? "right" : "left");
+                Require(Equals(clip.GetValue(pet), expected) && Equals(cel.GetValue(pet), index),
+                    $"Movement selected {expected} cel {index}, but the pet displayed {clip.GetValue(pet)} cel {cel.GetValue(pet)}.");
+                var displayed = ((CroppedBitmap)art.Source!).SourceRect;
+                drawings.Add(displayed);
+                Call(pet, "AdvanceFrame");
+                Require(((CroppedBitmap)art.Source!).SourceRect == displayed,
+                    "The idle animation timer must not advance a physics-driven pose.");
+            }
+            Require(drawings.Count == 32, $"Expected all 32 distinct locomotion drawings, saw {drawings.Count}.");
+        }
+        finally { pet.Close(); }
+    }
+
+    private static object? Call(object target, string name, params object?[] args) =>
+        target.GetType().GetMethod(name, Internal)!.Invoke(target, args);
+
+    private static void WaitUntil(Func<bool> condition)
+    {
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && wait.Elapsed < TimeSpan.FromSeconds(2)) ClockOverlayChecks.Pump(35);
+    }
+
+    internal static void RunWindowsPlatforms()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Platform.WindowsPetPlatforms", throwOnError: true)!;
+        var capture = type.GetMethod("CaptureWindows", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var edits = type.GetMethod("CaptureControls", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var box = new TextBox { Width = 260, Height = 44, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center };
+        var window = new Window { Width = 460, Height = 315, Content = box, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            ClockOverlayChecks.Pump(180);
+            nint hwnd = window.TryGetPlatformHandle()!.Handle;
+            var area = (window.Screens.ScreenFromVisual(window) ?? window.Screens.Primary)!.WorkingArea;
+            var native = (Array)capture.Invoke(null, [area, (nint)0])!;
+            Require(native.Cast<object>().Any(entry => (nint)entry.GetType().GetProperty("Handle")!.GetValue(entry)! == hwnd),
+                "The Windows geometry source missed a visible top-level window.");
+            var top = box.PointToScreen(default);
+            bool seen = false;
+            for (int attempt = 0; attempt < 3 && !seen; attempt++)
+            {
+                var task = Task.Run(() => (PixelRect[]?)edits.Invoke(null, [hwnd]));
+                WaitUntil(() => task.IsCompleted);
+                Require(task.IsCompleted, "UI Automation did not respond for the fixture within two seconds.");
+                var bounds = task.GetAwaiter().GetResult();
+                seen = bounds?.Any(rect => Math.Abs(rect.Y - top.Y) <= 6 && rect.Width >= box.Width - 6) == true;
+            }
+            Require(seen, $"UI Automation did not expose the TextBox at {top} as a platform.");
+
+            var menu = new ContextMenu { Items = { new MenuItem { Header = "Desktop platform check" } } };
+            menu.Open(box);
+            ClockOverlayChecks.Pump(160);
+            try
+            {
+                var menuTop = menu.PointToScreen(default);
+                var popups = (Array)capture.Invoke(null, [area, (nint)0])!;
+                Require(popups.Cast<object>().Any(entry =>
+                {
+                    var rect = (PixelRect)entry.GetType().GetProperty("Bounds")!.GetValue(entry)!;
+                    return Math.Abs(rect.Y - menuTop.Y) <= 12 && rect.Height >= menu.Bounds.Height - 6;
+                }), "The Windows geometry source missed the open context menu.");
+            }
+            finally { menu.Close(); }
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

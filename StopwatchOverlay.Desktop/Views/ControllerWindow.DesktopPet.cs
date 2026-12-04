@@ -20,6 +20,8 @@ public partial class ControllerWindow
         if (visible)
         {
             var pet = new DesktopPetWindow(_settings.DesktopPetPosition, _settings.DesktopPetSizePercent);
+            pet.SetKeyboardLayout(_settings.DesktopPetUseWasd);
+            pet.KeyboardControlStarting += () => { if (_isCommandModeActive) ExitShortcutCommandMode(); };
             var menu = new ContextMenu();
             menu.Opening += (_, _) => { pet.HideTools(); PopulateDesktopPetMenu(menu); };
             pet.ContextMenu = menu;
@@ -142,6 +144,28 @@ public partial class ControllerWindow
             _todoOverlayWindow?.IsVisible == true || _activeClocksShelf?.IsVisible == true;
         AddAction(anyOverlay ? "Hide timer and todo overlays" : "Show timer and todo overlays",
             () => SetPetOverlayVisibility(!anyOverlay));
+        if (_desktopPet is { IsKeyboardControlled: true } controlled)
+            AddAction("Stop controlling Luffy (Esc)", controlled.StopKeyboardControl);
+        else
+            AddAction("Control Luffy", () => { if (_desktopPet is { IsKeyboardControlled: false } pet) pet.ToggleKeyboardControl(); });
+        var movementKeys = new MenuItem { Header = "Movement keys" };
+        foreach (bool useWasd in new[] { false, true })
+        {
+            var choice = new MenuItem
+            {
+                Header = useWasd ? "WASD" : "Arrow keys",
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = _settings.DesktopPetUseWasd == useWasd,
+            };
+            choice.Click += (_, _) =>
+            {
+                _settings.DesktopPetUseWasd = useWasd;
+                _desktopPet?.SetKeyboardLayout(useWasd);
+                SaveDesktopPetSettings();
+            };
+            movementKeys.Items.Add(choice);
+        }
+        menu.Items.Add(movementKeys);
         AddAction("Hide Luffy", () => SetDesktopPetVisible(false));
 
         void AddAction(string label, Action action, bool enabled = true)

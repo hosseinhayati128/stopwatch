@@ -37,7 +37,8 @@ internal sealed partial class DesktopPetWindow : Window
         Dictionary<string, SpriteAnimation> Animations, LookFrame[]? LookDirections = null,
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
         int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0,
-        int PlaceAfterStillMs = 0, string[]? Greetings = null, Dictionary<string, ActivityRotation>? ActivityRotations = null);
+        int PlaceAfterStillMs = 0, string[]? Greetings = null, Dictionary<string, ActivityRotation>? ActivityRotations = null,
+        int[]? Anchor = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
     private sealed record SpriteFrame(int X, int Y, int DurationMs);
     private sealed record LookFrame(int X, int Y);
@@ -84,6 +85,7 @@ internal sealed partial class DesktopPetWindow : Window
         get
         {
             if (_nativeDragOrigin.HasValue && _dragAnimation is { } held) return held;
+            if (_movementClip is { } moving) return moving;
             if (_activityReviewOpen) return Thinking;
             return _restingAnimation == Idle && IsSleeping ? _animationName : _restingAnimation;
         }
@@ -170,12 +172,17 @@ internal sealed partial class DesktopPetWindow : Window
         surface.Children.Add(_sprite);
         Content = surface;
         InitializeTools(surface);
+        InitializeKeyboardControl(surface, pack);
         _sprite.SizeChanged += (_, _) => UpdateSpriteSampling();
         ScalingChanged += (_, _) => UpdateSpriteSampling();
         AutomationProperties.SetName(this, "Luffy desktop pet");
         WindowsTopmostGuard.Attach(this);
 
-        if (savedPosition != null) _savedPosition = new PixelPoint(savedPosition.X, savedPosition.Y);
+        if (savedPosition != null)
+        {
+            _savedPosition = new PixelPoint(savedPosition.X, savedPosition.Y);
+            _feetAligned = _savedFeetAligned = savedPosition.FeetAligned;
+        }
         _frameTimer.Tick += (_, _) => AdvanceFrame();
         _dragSwayTimer.Tick += (_, _) => SampleDragSway();
         _lookTimer.Tick += (_, _) => SampleCursor();
@@ -206,6 +213,7 @@ internal sealed partial class DesktopPetWindow : Window
         };
         Closing += (_, _) =>
         {
+            StopKeyboardControl();
             if (OperatingSystem.IsWindows()) Win32Properties.RemoveWndProcHookCallback(this, OnNativeDragMessage);
             if (_pendingDrop.HasValue) RememberDraggedPosition();
         };
@@ -252,6 +260,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void SetDisplaySize(int sizePercent)
     {
+        StopKeyboardControl();
         double side = DefaultDisplaySide * sizePercent / AppSettings.DefaultDesktopPetSizePercent;
         if (Width == side && Height == side) return;
 
@@ -259,6 +268,7 @@ internal sealed partial class DesktopPetWindow : Window
         if (restorePosition) RememberDraggedPosition();
         Width = side;
         Height = side;
+        if (_feetAligned) AlignVisibleFeet();
         if (restorePosition) RestorePosition();
     }
 
@@ -309,7 +319,7 @@ internal sealed partial class DesktopPetWindow : Window
             || _animationName == _eventReactions.GetValueOrDefault("overlay.separated")
             || _animationName == _eventReactions.GetValueOrDefault("overlay.merged");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
+        if ((!_animations[_animationName].Loop && _animationName != _movementClip && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
             || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && !timerCommand && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
@@ -320,6 +330,8 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void AdvanceFrame()
     {
+        // Locomotion cels are driven by distance and jump physics, including held poses.
+        if (_movement != null && _movementClip == _animationName) return;
         var frames = CurrentClip.Frames;
         bool onLookout = _animationName == Working && _rotation?.RestPoses is { Length: > 0 };
         bool atEnd = _frameIndex == frames.Length - 1;
@@ -374,6 +386,7 @@ internal sealed partial class DesktopPetWindow : Window
     {
         var frame = CurrentClip.Frames[_frameIndex];
         _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] : _frameImages[frame];
+        if (_movement != null || _feetAligned) AlignVisibleFeet();
         _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
     }
 
@@ -453,6 +466,9 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void BeginDrag()
     {
+        StopKeyboardControl();
+        _feetAligned = false;
+        if (_sprite.RenderTransform == _movementOffset) _sprite.RenderTransform = null;
         _nativeDragOrigin = Position;
         _dragMoved = true;
         AlignDragWindow();
@@ -521,6 +537,7 @@ internal sealed partial class DesktopPetWindow : Window
             Play(_greetings[_nextGreeting]);
             _nextGreeting = (_nextGreeting + 1) % _greetings.Length;
         }
+        ToggleKeyboardControl();
         e.Handled = true;
     }
 
@@ -537,6 +554,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void OnScreensChanged(object? sender, EventArgs e)
     {
+        StopKeyboardControl();
         _nativeDragOrigin = null;
         _pinNativeDrag = false;
         _dragMoved = false;
@@ -563,9 +581,10 @@ internal sealed partial class DesktopPetWindow : Window
             position = OverlayScreenConstraint.ClampToScreens(position, DisplaySize, Screens.All);
             Place(position);
         }
-        if (_savedPosition == position) return;
+        if (_savedPosition == position && _savedFeetAligned == _feetAligned) return;
         _savedPosition = position;
-        PositionDropped?.Invoke(new DesktopPetPosition(position.X, position.Y));
+        _savedFeetAligned = _feetAligned;
+        PositionDropped?.Invoke(new DesktopPetPosition(position.X, position.Y) { FeetAligned = _feetAligned });
     }
 
     private void Place(PixelPoint position)

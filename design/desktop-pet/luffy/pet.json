@@ -12,6 +12,78 @@
   ],
   "activity_rotations": {"working": {"clips": ["beetle", "stolen_bite", "pirate_flag", "island_song", "fishing", "ninja"], "rare": ["chopsticks", "barrel"], "first_ms": [18000, 24000], "interval_ms": [30000, 45000], "rare_interval_ms": 300000, "rest_poses": ["working", "watch_seated"]}},
   "animations": {
+    "control_walk_right": {
+      "loop": true,
+      "frames": [
+        {"x": 2560, "y": 5888, "duration_ms": 60},
+        {"x": 2816, "y": 5888, "duration_ms": 60},
+        {"x": 3072, "y": 5888, "duration_ms": 60},
+        {"x": 3328, "y": 5888, "duration_ms": 60},
+        {"x": 3584, "y": 5888, "duration_ms": 60},
+        {"x": 3840, "y": 5888, "duration_ms": 60},
+        {"x": 4096, "y": 5888, "duration_ms": 60},
+        {"x": 4352, "y": 5888, "duration_ms": 60}
+      ]
+    },
+    "control_jump_right": {
+      "loop": false,
+      "frames": [
+        {"x": 0, "y": 6144, "duration_ms": 55},
+        {"x": 256, "y": 6144, "duration_ms": 130},
+        {"x": 512, "y": 6144, "duration_ms": 280},
+        {"x": 768, "y": 6144, "duration_ms": 230}
+      ]
+    },
+    "control_fall_right": {
+      "loop": false,
+      "frames": [
+        {"x": 1024, "y": 6144, "duration_ms": 190},
+        {"x": 1280, "y": 6144, "duration_ms": 220}
+      ]
+    },
+    "control_land_right": {
+      "loop": false,
+      "frames": [
+        {"x": 1536, "y": 6144, "duration_ms": 60},
+        {"x": 1792, "y": 6144, "duration_ms": 65}
+      ]
+    },
+    "control_walk_left": {
+      "loop": true,
+      "frames": [
+        {"x": 2048, "y": 6144, "duration_ms": 60},
+        {"x": 2304, "y": 6144, "duration_ms": 60},
+        {"x": 2560, "y": 6144, "duration_ms": 60},
+        {"x": 2816, "y": 6144, "duration_ms": 60},
+        {"x": 3072, "y": 6144, "duration_ms": 60},
+        {"x": 3328, "y": 6144, "duration_ms": 60},
+        {"x": 3584, "y": 6144, "duration_ms": 60},
+        {"x": 3840, "y": 6144, "duration_ms": 60}
+      ]
+    },
+    "control_jump_left": {
+      "loop": false,
+      "frames": [
+        {"x": 4096, "y": 6144, "duration_ms": 55},
+        {"x": 4352, "y": 6144, "duration_ms": 130},
+        {"x": 0, "y": 6400, "duration_ms": 280},
+        {"x": 256, "y": 6400, "duration_ms": 230}
+      ]
+    },
+    "control_fall_left": {
+      "loop": false,
+      "frames": [
+        {"x": 512, "y": 6400, "duration_ms": 190},
+        {"x": 768, "y": 6400, "duration_ms": 220}
+      ]
+    },
+    "control_land_left": {
+      "loop": false,
+      "frames": [
+        {"x": 1024, "y": 6400, "duration_ms": 60},
+        {"x": 1280, "y": 6400, "duration_ms": 65}
+      ]
+    },
     "clock_grab": {
       "loop": false,
       "frames": [

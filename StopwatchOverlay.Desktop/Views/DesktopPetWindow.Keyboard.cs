@@ -1,0 +1,354 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using StopwatchOverlay.Desktop.Platform;
+using StopwatchOverlay.Platform;
+
+namespace StopwatchOverlay.Desktop.Views;
+
+internal sealed partial class DesktopPetWindow
+{
+    [Flags]
+    private enum MovementKey { None = 0, Left = 1, Right = 2, Up = 4, Down = 8, Exit = 16 }
+
+    private readonly DispatcherTimer _movementTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly TranslateTransform _movementOffset = new();
+    private readonly Border _controlIndicator = new()
+    {
+        IsVisible = false,
+        IsHitTestVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Top,
+        CornerRadius = new CornerRadius(3),
+        Margin = new Thickness(2),
+        Padding = new Thickness(3, 0),
+        Background = new SolidColorBrush(Color.FromRgb(35, 29, 22)),
+        Child = new TextBlock { Text = "Esc", Foreground = Brushes.White, FontSize = 10 },
+    };
+
+    private volatile bool _useWasd;
+    private Screen? _keyboardScreen;
+    private SharpHookHotKeyService? _petKeyService;
+    private WindowsPetClickObserver? _windowsClicks;
+    private SharpHookHotKeyService? _x11ClickService;
+    private EventHandler<SharpHook.MouseHookEventArgs>? _x11Pressed;
+    private Func<uint, bool, bool>? _petKeyCapture;
+    private int _controlVersion;
+    private long _lastMove;
+    private PixelVector _clientOffset;
+    private int _clientSide;
+    private MovementKey _heldKeys, _pressedKeys;
+    private DesktopPetMovement? _movement;
+    private string? _movementClip;
+    private WindowsPetPlatforms? _desktopPlatforms;
+    private DesktopPetScreenEdges? _screenEdges;
+    private readonly List<DesktopPetPlatform> _movementLedges = [];
+    private int _footAnchor;
+    private readonly Dictionary<PixelRect, int> _soleRows = [];
+    private bool _feetAligned, _savedFeetAligned;
+
+    internal bool IsKeyboardControlled => _keyboardScreen != null;
+    internal event Action? KeyboardControlStarting;
+
+    private void InitializeKeyboardControl(Grid surface, SpritePack pack)
+    {
+        _footAnchor = pack.Anchor is [_, var y] ? y : (int)Math.Round(pack.FrameSize[1] * .88);
+        surface.Children.Add(_controlIndicator);
+        _movementTimer.Tick += (_, _) => StepKeyboardControl();
+        Deactivated += (_, _) => { if (_petKeyService == null) StopKeyboardControl(); };
+    }
+
+    internal void SetKeyboardLayout(bool useWasd)
+    {
+        if (_useWasd == useWasd) return;
+        _useWasd = useWasd;
+        _heldKeys = _pressedKeys = MovementKey.None;
+    }
+
+    internal void ToggleKeyboardControl()
+    {
+        if (IsKeyboardControlled)
+        {
+            StopKeyboardControl();
+            return;
+        }
+
+        if (!IsVisible || _nativeDragOrigin.HasValue || _dragPress != null) return;
+        _keyboardScreen = Screens.ScreenFromVisual(this) ?? Screens.Primary;
+        if (_keyboardScreen == null) return;
+        KeyboardControlStarting?.Invoke();
+        HideTools();
+        WakePet();
+        UpdateGlance(null);
+        _controlIndicator.IsVisible = true;
+        AutomationProperties.SetName(this, "Luffy keyboard control, press Escape to stop");
+        RefreshLookTimer();
+
+        int version = ++_controlVersion;
+        if (OperatingSystem.IsWindows())
+        {
+            _desktopPlatforms = new WindowsPetPlatforms();
+            _screenEdges = new DesktopPetScreenEdges(WindowsPetPixels.Read);
+            if (TryGetPlatformHandle()?.Handle is { } hwnd)
+            {
+                try
+                {
+                    _windowsClicks = new WindowsPetClickObserver(hwnd, () =>
+                    {
+                        // Release the keys before the target handles the click or starts receiving typing.
+                        if (_petKeyCapture is { } capture) _petKeyService?.ReleasePetKeys(capture);
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (_controlVersion == version) StopKeyboardControl();
+                        }, DispatcherPriority.Input);
+                    });
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    CrashLogger.LogRecoverable(ex, "Luffy outside click");
+                }
+            }
+            if (_windowsClicks != null && PlatformServices.HotKey is SharpHookHotKeyService service)
+            {
+                Func<uint, bool, bool> capture = (key, down) => QueueMovementKey(version, key, down);
+                if (service.TryCapturePetKeys(capture))
+                {
+                    _petKeyService = service;
+                    _petKeyCapture = capture;
+                }
+            }
+        }
+        else if (_x11Display != 0 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
+                 !string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase))
+        {
+            _screenEdges = new DesktopPetScreenEdges((region, pixels) => X11PetPixels.Read(_x11Display, _x11Root, region, pixels));
+            if (PlatformServices.HotKey is SharpHookHotKeyService x11Service)
+            {
+                _x11ClickService = x11Service;
+                _x11Pressed = (_, e) =>
+                {
+                    var point = new PixelPoint(e.Data.X, e.Data.Y);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (IsKeyboardControlled && _controlVersion == version &&
+                            !new Rect(ClientSize).Contains(this.PointToClient(point))) StopKeyboardControl();
+                    }, DispatcherPriority.Input);
+                };
+                x11Service.DesktopMousePressed += _x11Pressed;
+            }
+        }
+
+        // The global shortcut portal on Wayland does not deliver held movement keys.
+        if (_petKeyService == null)
+        {
+            Focusable = true;
+            Activate();
+            Focus();
+        }
+        _lastMove = Stopwatch.GetTimestamp();
+        _movementTimer.Start();
+    }
+
+    internal void StopKeyboardControl()
+    {
+        if (!IsKeyboardControlled) return;
+        _keyboardScreen = null;
+        _movementTimer.Stop();
+        _windowsClicks?.Dispose();
+        _windowsClicks = null;
+        if (_x11ClickService != null && _x11Pressed != null) _x11ClickService.DesktopMousePressed -= _x11Pressed;
+        _x11ClickService = null;
+        _x11Pressed = null;
+        if (_petKeyCapture is { } capture) _petKeyService?.ReleasePetKeys(capture);
+        _petKeyService = null;
+        _petKeyCapture = null;
+        _desktopPlatforms = null;
+        _screenEdges = null;
+        _movementLedges.Clear();
+        _heldKeys = _pressedKeys = MovementKey.None;
+        _controlIndicator.IsVisible = false;
+        Focusable = false;
+        AutomationProperties.SetName(this, "Luffy desktop pet");
+        RememberPetActivity();
+        if (_movement is { } movement)
+        {
+            _feetAligned = movement.Surface != DesktopPetSurface.Air;
+            _movement = null;
+            _pendingDrop = movement.Position - _clientOffset;
+            RememberDraggedPosition();
+            if (!_feetAligned) _sprite.RenderTransform = null;
+            _sprite.RenderTransformOrigin = _relativeDragGrip is { } grip
+                ? new RelativePoint(grip, RelativeUnit.Relative) : RelativePoint.Center;
+            _movementClip = null;
+            if (_animationName != Celebration) Play(RestingLoop);
+            else if (_feetAligned) AlignVisibleFeet();
+        }
+        RefreshLookTimer();
+    }
+
+    private bool QueueMovementKey(int version, uint key, bool down)
+    {
+        bool wasd = _useWasd;
+        var movement = MovementForKey(key, wasd);
+        if (movement == MovementKey.None) return false;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsKeyboardControlled && _controlVersion == version && _useWasd == wasd)
+                ApplyMovementKey(movement, down);
+        }, DispatcherPriority.Input);
+        return true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (IsKeyboardControlled && _petKeyService == null && e.KeyModifiers == KeyModifiers.None &&
+            ApplyMovementKey(MovementForKey(ShortcutsWindow.KeyToVirtualKey(e.Key), _useWasd), true))
+            e.Handled = true;
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (IsKeyboardControlled && _petKeyService == null &&
+            ApplyMovementKey(MovementForKey(ShortcutsWindow.KeyToVirtualKey(e.Key), _useWasd), false))
+            e.Handled = true;
+        base.OnKeyUp(e);
+    }
+
+    private static MovementKey MovementForKey(uint key, bool wasd)
+    {
+        if (key == ShortcutCommandMap.VK_ESCAPE) return MovementKey.Exit;
+        return (key, wasd) switch
+        {
+            (0x25, false) or ('A', true) => MovementKey.Left,
+            (0x27, false) or ('D', true) => MovementKey.Right,
+            (0x26, false) or ('W', true) => MovementKey.Up,
+            (0x28, false) or ('S', true) => MovementKey.Down,
+            _ => MovementKey.None,
+        };
+    }
+
+    private bool ApplyMovementKey(MovementKey key, bool down)
+    {
+        if (key == MovementKey.None) return false;
+        if (key == MovementKey.Exit)
+        {
+            if (down) StopKeyboardControl();
+            return true;
+        }
+        if (down)
+        {
+            if ((_heldKeys & key) == 0) _pressedKeys |= key;
+            _heldKeys |= key;
+        }
+        else _heldKeys &= ~key;
+        return true;
+    }
+
+    private void StepKeyboardControl()
+    {
+        if (_keyboardScreen is not { } screen) return;
+        long now = Stopwatch.GetTimestamp();
+        double dt = Stopwatch.GetElapsedTime(_lastMove, now).TotalSeconds;
+        _lastMove = now;
+        var keys = _heldKeys | _pressedKeys;
+        if (_movement == null)
+        {
+            if (keys == MovementKey.None) return;
+            var origin = this.PointToScreen(default);
+            _clientOffset = origin - Position;
+            _clientSide = Math.Max(1, this.PointToScreen(new Point(0, ClientSize.Height)).Y - origin.Y);
+            _movement = new DesktopPetMovement(screen.WorkingArea, _clientSide, screen.Scaling, origin);
+            AlignVisibleFeet();
+            HideTools();
+        }
+
+        var position = _movement.Position;
+        int side = _clientSide;
+        _movementLedges.Clear();
+        if (OperatingSystem.IsWindows() && _desktopPlatforms is { } desktop &&
+            TryGetPlatformHandle()?.Handle is { } hwnd)
+            _movementLedges.AddRange(desktop.Update(screen.WorkingArea, hwnd, position));
+        if (_screenEdges != null)
+        {
+            var painted = _screenEdges.Update(screen.WorkingArea, position, side, screen.Scaling);
+            double footX = position.X + side / 2d;
+            // Window frames and accessibility bounds can include a few pixels of invisible padding.
+            _movementLedges.RemoveAll(native => native.Contains(footX) && painted.Any(edge =>
+                edge.Contains(footX) && Math.Abs(edge.Top - native.Top) <= 3 * screen.Scaling));
+            _movementLedges.AddRange(painted);
+        }
+        int horizontal = Axis(keys, MovementKey.Left, MovementKey.Right);
+        _movement.Step(dt, horizontal,
+            (_pressedKeys & MovementKey.Up) != 0, (_pressedKeys & MovementKey.Down) != 0, _movementLedges);
+        _pressedKeys = MovementKey.None;
+        var target = _movement.Position - _clientOffset;
+        if (_movement.Position != position || (!OperatingSystem.IsLinux() && target != Position)) Place(target);
+        UpdateMovementPose(_movement);
+    }
+
+    private static int Axis(MovementKey keys, MovementKey negative, MovementKey positive) =>
+        ((keys & positive) != 0 ? 1 : 0) - ((keys & negative) != 0 ? 1 : 0);
+
+    private void AlignVisibleFeet()
+    {
+        if (_sprite.Source is not CroppedBitmap frame) return;
+        var cell = frame.SourceRect;
+        int sole = _footAnchor;
+        // Register planted poses to the actual sole. Airborne and event poses keep their authored lift.
+        if (_animationName is Idle or Working or Thinking or "control_land_left" or "control_land_right" ||
+            (_animationName is "control_walk_left" or "control_walk_right" && _frameIndex % 4 != 3) ||
+            (_animationName is "control_jump_left" or "control_jump_right" && _frameIndex == 0))
+        {
+            if (!_soleRows.TryGetValue(cell, out sole))
+            {
+                sole = MeasureSole(cell);
+                _soleRows[cell] = sole;
+            }
+        }
+        _movementOffset.Y = Height * (1 - sole / (double)cell.Height);
+        _sprite.RenderTransform = _movementOffset;
+    }
+
+    private int MeasureSole(PixelRect cell)
+    {
+        int top = Math.Clamp(_footAnchor - 4, 0, cell.Height - 1);
+        int height = Math.Min(9, cell.Height - top);
+        var pixels = GC.AllocateArray<byte>(cell.Width * height * 4, pinned: true);
+        _atlas.CopyPixels(new PixelRect(cell.X, cell.Y + top, cell.Width, height),
+            Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, cell.Width * 4);
+        for (int row = height - 1; row >= 0; row--)
+        {
+            int solid = 0;
+            for (int x = 0; x < cell.Width; x++)
+                if (pixels[4 * (row * cell.Width + x) + 3] >= 128 && ++solid == 3)
+                    return top + row + 1;
+        }
+        return _footAnchor;
+    }
+
+    private void UpdateMovementPose(DesktopPetMovement movement)
+    {
+        var (clip, frame) = movement.Pose;
+        string? pose = clip == null ? null : clip + (movement.FacingRight ? "right" : "left");
+        if (pose != null && !_animations.ContainsKey(pose)) pose = null;
+        if (_movementClip != pose)
+        {
+            _movementClip = pose;
+            if (_animationName != Celebration) Play(RestingLoop);
+        }
+        if (pose == null || _animationName != pose) return;
+        int next = Math.Min(frame, CurrentClip.Frames.Length - 1);
+        if (next == _frameIndex) return;
+        _frameIndex = next;
+        PresentFrame();
+    }
+}

@@ -46,6 +46,13 @@ if (args.Contains("--desktop-pet"))
     Application.Current.Styles.Add(new StyleInclude(new Uri("avares://StopwatchOverlay.Desktop/"))
     { Source = new Uri("avares://StopwatchOverlay.Desktop/Styles/AppStyles.axaml") });
     Check("Luffy position, animation, timer commands, and todo completion", DesktopPetChecks.Run);
+    Check("Luffy keyboard movement and platform contacts", DesktopPetControlChecks.RunMovement);
+    Check("Luffy lands on a painted divider and drops to a panel", DesktopPetControlChecks.RunPaintedEdges);
+    Check("Luffy's rendered soles meet the physical edge", DesktopPetControlChecks.RunSoleAlignment);
+    Check("Luffy plays both strides and each jump phase on contact", DesktopPetControlChecks.RunLocomotionPlayback);
+    Check("Luffy keyboard bindings and key release", DesktopPetControlChecks.RunKeys);
+    Check("Luffy click, shortcut and movement key settings", DesktopPetControlChecks.RunPetControls);
+    Check("Luffy desktop window and editor platforms", DesktopPetControlChecks.RunWindowsPlatforms);
     Environment.Exit(failures == 0 ? 0 : 1);
 }
 
