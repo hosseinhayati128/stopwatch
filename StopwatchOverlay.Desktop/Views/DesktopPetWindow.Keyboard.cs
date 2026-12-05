@@ -50,12 +50,18 @@ internal sealed partial class DesktopPetWindow
     private string? _movementClip;
     private WindowsPetPlatforms? _desktopPlatforms;
     private DesktopPetScreenEdges? _screenEdges;
+    private WaylandPetPixels? _sharedMonitor;
+    private CancellationTokenSource? _monitorRequest;
     private readonly List<DesktopPetPlatform> _movementLedges = [];
     private int _footAnchor;
     private readonly Dictionary<PixelRect, int> _soleRows = [];
     private bool _feetAligned, _savedFeetAligned;
 
     internal bool IsKeyboardControlled => _keyboardScreen != null;
+    internal bool IsChoosingLedgeMonitor => _monitorRequest != null;
+    internal static bool UsesWayland => OperatingSystem.IsLinux() &&
+        (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) ||
+         string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase));
     internal event Action? KeyboardControlStarting;
 
     private void InitializeKeyboardControl(Grid surface, SpritePack pack)
@@ -73,8 +79,49 @@ internal sealed partial class DesktopPetWindow
         _heldKeys = _pressedKeys = MovementKey.None;
     }
 
+    internal async Task ControlWithDesktopLedgesAsync()
+    {
+        if (!UsesWayland || !IsVisible || IsKeyboardControlled || IsChoosingLedgeMonitor ||
+            (Screens.ScreenFromVisual(this) ?? Screens.Primary) is not { } screen) return;
+
+        using var request = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        _monitorRequest = request;
+        WaylandPetPixels? monitor = null;
+        try
+        {
+            var handle = TryGetPlatformHandle();
+            string parent = handle?.HandleDescriptor == "XID" ? $"x11:{handle.Handle:x}" : "";
+            monitor = new WaylandPetPixels(screen.Bounds, screen.Scaling, parent);
+            await monitor.WaitForMonitorAsync(request.Token);
+            if (request.IsCancellationRequested || !IsVisible || IsKeyboardControlled) return;
+            if ((Screens.ScreenFromVisual(this) ?? Screens.Primary)?.Bounds != screen.Bounds)
+                throw new IOException("Luffy moved to a different monitor. Try sharing again.");
+            _monitorRequest = null;
+            ToggleKeyboardControl();
+            if (!IsKeyboardControlled) return;
+            _sharedMonitor = monitor;
+            _screenEdges = new DesktopPetScreenEdges(monitor.Read);
+            monitor = null;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            monitor?.Dispose();
+            monitor = null;
+            if (!request.IsCancellationRequested && IsVisible)
+                await ConfirmationDialogWindow.ShowAsync(this, "Desktop ledges unavailable",
+                    "Could not share the monitor", ex.Message, "OK");
+        }
+        finally
+        {
+            monitor?.Dispose();
+            if (ReferenceEquals(_monitorRequest, request)) _monitorRequest = null;
+        }
+    }
+
     internal void ToggleKeyboardControl()
     {
+        _monitorRequest?.Cancel();
         if (IsKeyboardControlled)
         {
             StopKeyboardControl();
@@ -126,8 +173,7 @@ internal sealed partial class DesktopPetWindow
                 }
             }
         }
-        else if (_x11Display != 0 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
-                 !string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland", StringComparison.OrdinalIgnoreCase))
+        else if (_x11Display != 0 && !UsesWayland)
         {
             _screenEdges = new DesktopPetScreenEdges((region, pixels) => X11PetPixels.Read(_x11Display, _x11Root, region, pixels));
             if (PlatformServices.HotKey is SharpHookHotKeyService x11Service)
@@ -159,6 +205,7 @@ internal sealed partial class DesktopPetWindow
 
     internal void StopKeyboardControl()
     {
+        _monitorRequest?.Cancel();
         if (!IsKeyboardControlled) return;
         _keyboardScreen = null;
         _movementTimer.Stop();
@@ -172,6 +219,8 @@ internal sealed partial class DesktopPetWindow
         _petKeyCapture = null;
         _desktopPlatforms = null;
         _screenEdges = null;
+        _sharedMonitor?.Dispose();
+        _sharedMonitor = null;
         _movementLedges.Clear();
         _heldKeys = _pressedKeys = MovementKey.None;
         _controlIndicator.IsVisible = false;

@@ -55,6 +55,8 @@ Stopwatch Overlay places customizable timers on top of all your windows — incl
 
 Click Luffy to take control, or press **Win+F2** and then **4**. Use **← / →** to run and **↓** to drop through a ledge. Tap **↑** for a small hop, or hold it longer to jump higher. Right-click Luffy and choose **Movement keys** to switch to WASD, where **W** controls jump height the same way. Click elsewhere or press **Esc** to leave play.
 
+On Ubuntu Wayland, right-click Luffy, choose **Control Luffy with desktop ledges**, and share the monitor Luffy is on when the system asks. This lets Luffy jump onto visible window tops, menu borders, and other horizontal edges. Sharing ends when you leave play. The Wayland feature uses Ubuntu's `python3-gi`, `gir1.2-gstreamer-1.0`, `gir1.2-gst-plugins-base-1.0`, `gstreamer1.0-plugins-base`, and `gstreamer1.0-pipewire` packages. On X11, desktop ledges are available through the usual **Control Luffy** action.
+
 ### Settings: your panels and clock, styled independently
 
 <p align="center">

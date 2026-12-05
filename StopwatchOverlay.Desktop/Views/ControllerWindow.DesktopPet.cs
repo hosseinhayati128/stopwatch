@@ -147,7 +147,19 @@ public partial class ControllerWindow
         if (_desktopPet is { IsKeyboardControlled: true } controlled)
             AddAction("Stop controlling Luffy (Esc)", controlled.StopKeyboardControl);
         else
+        {
             AddAction("Control Luffy", () => { if (_desktopPet is { IsKeyboardControlled: false } pet) pet.ToggleKeyboardControl(); });
+            if (DesktopPetWindow.UsesWayland && _desktopPet is { } waylandPet)
+            {
+                var ledges = new MenuItem
+                {
+                    Header = "Control Luffy with desktop ledges",
+                    IsEnabled = !waylandPet.IsChoosingLedgeMonitor,
+                };
+                ledges.Click += async (_, _) => await waylandPet.ControlWithDesktopLedgesAsync();
+                menu.Items.Add(ledges);
+            }
+        }
         var movementKeys = new MenuItem { Header = "Movement keys" };
         foreach (bool useWasd in new[] { false, true })
         {

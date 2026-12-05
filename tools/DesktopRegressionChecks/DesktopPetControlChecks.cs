@@ -165,6 +165,34 @@ internal static class DesktopPetControlChecks
         }
     }
 
+    internal static void RunSharedMonitorPixels()
+    {
+        var source = new PixelRect(-1200, 100, 80, 18);
+        var crop = new PixelRect(-1190, 103, 56, 12);
+        var frame = new int[source.Width * source.Height];
+        Array.Fill(frame, 0x112233);
+        Array.Fill(frame, 0x405060, source.Width * 8, source.Width * (source.Height - 8));
+        var bytes = new byte[frame.Length * 4];
+        Buffer.BlockCopy(frame, 0, bytes, 0, bytes.Length);
+
+        var pixels = new int[crop.Width * crop.Height];
+        var reader = Desktop.GetType("StopwatchOverlay.Desktop.Platform.WaylandPetPixels", true)!
+            .GetMethod("CopyPixels", BindingFlags.Static | BindingFlags.NonPublic)!;
+        bool Copy(PixelRect region) => (bool)reader.Invoke(null, [source, bytes, region, pixels])!;
+        Require(Copy(crop) && pixels[0] == 0x112233 && pixels[5 * crop.Width] == 0x405060,
+            "The crop must preserve BGRx colors and start at the requested desktop coordinates.");
+        Require(!Copy(new PixelRect(source.X - 1, source.Y, crop.Width, crop.Height)),
+            "A stale sample cannot be used for a region outside its bounds.");
+
+        var scanner = Desktop.GetType("StopwatchOverlay.Desktop.Platform.DesktopPetScreenEdges", true)!;
+        var edges = PlatformArray();
+        var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(edges.GetType().GetElementType()!))!;
+        scanner.GetMethod("FindEdges", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [pixels, crop, 18, list]);
+        var ledge = PlatformArray((crop.X, crop.Right, source.Y + 8)).GetValue(0);
+        Require(list.Count == 1 && Equals(list[0], ledge), "A shared-monitor crop must produce a usable ledge at the painted boundary.");
+    }
+
     internal static void RunPaintedEdges()
     {
         var scannerType = Desktop.GetType("StopwatchOverlay.Desktop.Platform.DesktopPetScreenEdges", true)!;
