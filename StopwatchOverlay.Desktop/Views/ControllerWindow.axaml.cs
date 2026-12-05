@@ -1368,6 +1368,8 @@ public partial class ControllerWindow : Window
             ThemeResources.ApplyApplication(_settings.ThemeMode);
             ApplyControllerTheme();
         }
+        if ((change & (SettingsChangeKind.Theme | SettingsChangeKind.TodoAppearance)) != 0)
+            _desktopPet?.Tools.ApplyTheme(_settings);
         if((change & SettingsChangeKind.ApplicationScale)!=0)_pendingPageScale=true;
         if((change & (SettingsChangeKind.Typography|SettingsChangeKind.Theme))!=0)
         {

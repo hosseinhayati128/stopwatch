@@ -57,6 +57,7 @@ public partial class ControllerWindow
     private void ConnectPetTools(DesktopPetWindow pet)
     {
         var tools = pet.Tools;
+        tools.ApplyTheme(_settings);
         pet.ToolsOpened += () => EnsureTodoOverlay().StartRefreshing();
         pet.RefreshTools += () =>
         {

@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:StopwatchOverlay.Desktop.Controls"
              x:Class="StopwatchOverlay.Desktop.Views.PetToolsPanel" Foreground="#F8F7F4">
   <UserControl.Styles>
     <Style Selector="Border.strip">
@@ -11,24 +12,33 @@
     </Style>
     <Style Selector="Button.tool">
       <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource OverlayActionForegroundBrush}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource ThemeOverlayButtonCornerRadius}"/>
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="36"/>
       <Setter Property="Padding" Value="0"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#383738"/>
+    <Style Selector="Button.tool.showing /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OverlayPressedBrush}"/>
     </Style>
-    <Style Selector="Path.glyph">
-      <Setter Property="Stroke" Value="#F5F4F1"/>
-      <Setter Property="StrokeThickness" Value="1.8"/>
-      <Setter Property="StrokeLineCap" Value="Round"/>
-      <Setter Property="StrokeJoin" Value="Round"/>
-      <Setter Property="Width" Value="24"/>
-      <Setter Property="Height" Value="24"/>
+    <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OverlayHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.tool:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OverlayPressedBrush}"/>
+    </Style>
+    <Style Selector="Border.toolDivider">
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Background" Value="{DynamicResource OverlayInnerRuleBrush}"/>
+      <Setter Property="Opacity" Value="0.65"/>
+    </Style>
+    <Style Selector="art|NikaActionIcon.counted">
+      <Setter Property="Margin" Value="0,10,4,0"/>
     </Style>
     <Style Selector="Button.action">
       <Setter Property="CornerRadius" Value="7"/>
@@ -36,52 +46,94 @@
       <Setter Property="Padding" Value="9,5"/>
     </Style>
   </UserControl.Styles>
-  <ThemeVariantScope RequestedThemeVariant="Dark">
-    <Border Classes="strip" Margin="4" Padding="4" Background="#FA1D1D1F" BorderBrush="#443F3F42" BorderThickness="1"
-            CornerRadius="17" BoxShadow="0 2 4 0 #40000000">
-      <DockPanel>
-        <StackPanel x:Name="ToolRow" DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center">
-          <Button x:Name="Compose" Classes="tool" AutomationProperties.Name="Add todo" ToolTip.Tip="Add todo">
-            <Path Classes="glyph" Data="M12,4 H6 Q3,4 3,7 V18 Q3,21 6,21 H17 Q20,21 20,18 V13 M10,15 L10.7,11.7 L18.5,3.9 Q19.5,2.9 20.6,4 L21,4.4 Q22,5.4 21,6.4 L13.2,14.2 Z"/>
+  <Border Classes="strip" Margin="4">
+    <DockPanel>
+      <art:TodoFrame x:Name="ToolRow" DockPanel.Dock="Top" HorizontalAlignment="Center"
+                     Background="{DynamicResource OverlayToolbarSurfaceBrush}" BorderBrush="{DynamicResource OverlayChromeBorderBrush}"
+                     CornerRadius="{DynamicResource ThemePopupCornerRadius}" BorderThickness="1" Padding="4">
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="Compose" Classes="tool"
+                  AutomationProperties.Name="Add todo" ToolTip.Tip="Add todo">
+            <art:NikaActionIcon x:Name="ComposePencil" Label="Edit" Width="24" Height="24" Pixel="{Binding #ToolRow.Pixel}" Ink="{Binding #Compose.Foreground}"/>
           </Button>
-          <Border Background="#343436" Width="1" Height="17" VerticalAlignment="Center"/>
-          <Button x:Name="Time" Classes="tool" AutomationProperties.Name="Clock and timer" ToolTip.Tip="Clock and timer">
-            <Path Classes="glyph" Data="M10,2 H14 M12,2 V5 M18,5 L20,7 M12,7 A7,7 0 1 1 11.99,7 M12,10 V14 L15,15"/>
+          <Border Classes="toolDivider"/>
+          <Button x:Name="Time" Classes="tool" Classes.showing="{Binding #TimerPane.IsVisible}" AutomationProperties.Name="Clock and timer" ToolTip.Tip="Clock and timer">
+            <art:NikaActionIcon x:Name="TimeGlyph" Label="Stopwatch" Width="24" Height="24" Pixel="{Binding #ToolRow.Pixel}" Ink="{Binding #Time.Foreground}"/>
           </Button>
-          <Border Background="#343436" Width="1" Height="17" VerticalAlignment="Center"/>
-          <Button x:Name="Todos" Classes="tool" AutomationProperties.Name="Todos" ToolTip.Tip="Todos">
+          <Border Classes="toolDivider"/>
+          <Button x:Name="Todos" Classes="tool" Classes.showing="{Binding #TodoPane.IsVisible}" AutomationProperties.Name="Todos" ToolTip.Tip="Todos">
             <Grid Width="40" Height="34">
-              <Path Classes="glyph" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M2,7 L4,9 L7,5 M10,7 H20 M2,16 L4,18 L7,14 M10,16 H20"/>
+              <art:NikaActionIcon x:Name="TodosGlyph" Label="Todos" Width="24" Height="24" Classes.counted="{Binding #Badge.IsVisible}" Pixel="{Binding #ToolRow.Pixel}" Ink="{Binding #Todos.Foreground}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
               <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top" MinWidth="14" Height="14"
-                      Background="#F9F8F6" CornerRadius="7" Padding="3,0" IsVisible="False" IsHitTestVisible="False">
-                <TextBlock x:Name="Count" FontSize="10" FontWeight="Bold" Foreground="#242425" HorizontalAlignment="Center"/>
+                      Background="{DynamicResource PrimaryActionBrush}" CornerRadius="7" Padding="3,0" IsVisible="False" IsHitTestVisible="False">
+                <TextBlock x:Name="Count" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource OnActionTextBrush}" HorizontalAlignment="Center"/>
               </Border>
             </Grid>
           </Button>
         </StackPanel>
-        <StackPanel>
-          <StackPanel x:Name="TimerPane" Width="220" Margin="10,7,10,8" Spacing="5" IsVisible="False">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="TimerName" TextTrimming="CharacterEllipsis" Foreground="#D5D1CB" FontSize="12"/>
-              <TextBlock Grid.Column="1" x:Name="Clock" Margin="8,0,0,0" Foreground="#E9C987" FontSize="12" AutomationProperties.Name="Local time"/>
-            </Grid>
-            <TextBlock x:Name="Elapsed" FontSize="26" FontWeight="SemiBold"/>
-            <StackPanel Orientation="Horizontal" Spacing="5">
-              <Button x:Name="Transport" Classes="action"/>
-              <Button x:Name="Lap" Classes="action" Content="Lap"/>
-              <Button x:Name="SwitchTimer" Classes="action" Content="Switch timer"/>
+      </art:TodoFrame>
+      <Grid>
+        <ThemeVariantScope RequestedThemeVariant="Dark" IsVisible="{Binding #TimerPane.IsVisible}">
+          <Border Padding="4" Background="#FA1D1D1F" BorderBrush="#443F3F42" BorderThickness="1" CornerRadius="17">
+            <StackPanel x:Name="TimerPane" Width="220" Margin="10,7,10,8" Spacing="5" IsVisible="False">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="TimerName" TextTrimming="CharacterEllipsis" Foreground="#D5D1CB" FontSize="12"/>
+                <TextBlock Grid.Column="1" x:Name="Clock" Margin="8,0,0,0" Foreground="#E9C987" FontSize="12" AutomationProperties.Name="Local time"/>
+              </Grid>
+              <TextBlock x:Name="Elapsed" FontSize="26" FontWeight="SemiBold"/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Button x:Name="Transport" Classes="action"/>
+                <Button x:Name="Lap" Classes="action" Content="Lap"/>
+                <Button x:Name="SwitchTimer" Classes="action" Content="Switch timer"/>
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="TodoPane" Width="220" Margin="10,7,10,8" Spacing="7" IsVisible="False">
-            <TextBlock Text="Open todos" FontSize="13" FontWeight="SemiBold"/>
-            <ScrollViewer MaxHeight="132" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel x:Name="TaskList" Spacing="5"/>
-            </ScrollViewer>
-            <TextBlock x:Name="TodoNotice" FontSize="12" Foreground="#E9C987" TextWrapping="Wrap" IsVisible="False"/>
-            <Button x:Name="Manage" Classes="action" Content="Manage todos"/>
-          </StackPanel>
-        </StackPanel>
-      </DockPanel>
-    </Border>
-  </ThemeVariantScope>
+          </Border>
+        </ThemeVariantScope>
+        <art:TodoFrame x:Name="TodoPane" IsVisible="False" Width="256" ClipToBounds="True"
+                       Background="{DynamicResource DialogSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                       CornerRadius="{DynamicResource ThemePanelCornerRadius}" BorderThickness="1">
+          <art:TodoFrame.Styles>
+            <Style Selector="Grid.todoHeader">
+              <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+            </Style>
+            <Style Selector="TextBlock.todoHeading">
+              <Setter Property="FontFamily" Value="{DynamicResource DisplayHeadingFontFamily}"/>
+              <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            </Style>
+            <Style Selector="art|TodoFrame.nika Grid.todoHeader">
+              <Setter Property="Background" Value="{x:Static art:TodoVisuals.Navy}"/>
+            </Style>
+            <Style Selector="art|TodoFrame.nika TextBlock.todoHeading">
+              <Setter Property="FontFamily" Value="{x:Static art:TodoVisuals.HeadingFont}"/>
+              <Setter Property="Foreground" Value="{x:Static art:TodoVisuals.Ivory}"/>
+            </Style>
+            <Style Selector="Button#Manage"><Setter Property="MinHeight" Value="30"/></Style>
+          </art:TodoFrame.Styles>
+          <Grid RowDefinitions="Auto,Auto">
+            <Grid Classes="todoHeader">
+              <art:TodoArtwork x:Name="TodoHeaderArt" Kind="Header" Opacity="0.65" IsVisible="False"/>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="11,6">
+                <art:TodoArtwork x:Name="TodoEmblem" Width="28" Height="28" IsVisible="False"/>
+                <TextBlock Classes="todoHeading" Text="Open todos" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1">
+              <art:TodoArtwork x:Name="TodoMap" Kind="Background" Opacity="0.65" IsVisible="False"/>
+              <art:TodoMuralArtwork x:Name="TodoMural" IsVisible="False"/>
+              <StackPanel Margin="10,8" Spacing="7">
+                <ScrollViewer x:Name="TodoScroll" MaxHeight="144" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="TaskList"/>
+                </ScrollViewer>
+                <TextBlock x:Name="TodoEmpty" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="3,7"/>
+                <TextBlock x:Name="TodoNotice" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" IsVisible="False"/>
+                <Button x:Name="Manage" Classes="primary" Content="Manage todos" Padding="8,4"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </art:TodoFrame>
+      </Grid>
+    </DockPanel>
+  </Border>
 </UserControl>

@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using StopwatchOverlay.Desktop.Controls;
 
@@ -7,8 +9,8 @@ namespace StopwatchOverlay.Desktop.Views;
 
 internal partial class PetToolsPanel : UserControl
 {
-    private IReadOnlyList<NoteEntry>? _entries;
-    private string? _emptyMessage;
+    private IReadOnlyList<(NoteEntry Entry, int Priority)>? _entries;
+    private TodoAppearanceProfile? _todoLook;
     internal event Action<NoteEntry>? CompleteRequested;
 
     public PetToolsPanel()
@@ -23,17 +25,57 @@ internal partial class PetToolsPanel : UserControl
         };
     }
 
+    internal void ApplyTheme(AppSettings settings)
+    {
+        string theme = AppThemeCatalog.Normalize(settings.ThemeMode);
+        bool nika = theme == AppThemeCatalog.Nika;
+        bool pixel = nika ? settings.TodoAppearance.Current.Toolbar == "pixel-controls" :
+            theme is AppThemeCatalog.PixelDeckDay or AppThemeCatalog.PixelDeckNight;
+        ToolRow.Pixel = pixel;
+        ToolRow.InnerBorderBrush = nika ? TodoVisuals.FineGold : null;
+        _todoLook = nika ? settings.TodoAppearance.Current : null;
+        TodoPane.Pixel = nika ? settings.TodoAppearance.IsPixel : pixel;
+        TodoPane.Classes.Set("nika", nika);
+        TodoVisuals.Palette(TodoPane, _todoLook);
+        TodoEmblem.IsVisible = TodoMap.IsVisible = nika;
+        TodoHeaderArt.IsVisible = _todoLook?.EngravedHeader == true;
+        if (_todoLook is { } look)
+        {
+            TodoEmblem.Choice = look.HeaderEmblem;
+            TodoMap.Choice = look.Background;
+            TodoMural.Apply(look);
+            TodoVisuals.StyleButton(Manage, look, primary: true, pixel: pixel);
+        }
+        else
+        {
+            TodoMural.IsVisible = false;
+            TodoVisuals.ResetStyledButton(Manage);
+        }
+        if (TodoPane.IsVisible) ShowTaskRows();
+        var resources = ToolRow.Resources;
+        resources.Clear();
+        if (!nika) return;
+        resources["OverlayToolbarSurfaceBrush"] = TodoVisuals.Navy;
+        resources["OverlayChromeBorderBrush"] = TodoVisuals.Gold;
+        resources["OverlayInnerRuleBrush"] = TodoVisuals.Brass;
+        resources["OverlayActionForegroundBrush"] = TodoVisuals.Ivory;
+        resources["PrimaryActionBrush"] = TodoVisuals.Gold;
+        resources["OnActionTextBrush"] = TodoVisuals.Navy;
+    }
+
     internal void Collapse()
     {
         TimerPane.IsVisible = TodoPane.IsVisible = false;
         TodoNotice.IsVisible = false;
     }
 
-    internal void SetTodos(IReadOnlyList<NoteEntry> entries, string emptyMessage)
+    internal void SetTodos(IReadOnlyList<(NoteEntry Entry, int Priority)> entries, string emptyMessage)
     {
-        if (ReferenceEquals(entries, _entries) && _emptyMessage == emptyMessage) return;
+        if (ReferenceEquals(entries, _entries) && TodoEmpty.Text == emptyMessage) return;
         _entries = entries;
-        _emptyMessage = emptyMessage;
+        TodoEmpty.Text = emptyMessage;
+        TodoEmpty.IsVisible = entries.Count == 0;
+        TodoScroll.IsVisible = entries.Count > 0;
         Badge.IsVisible = entries.Count > 0;
         Count.Text = entries.Count > 99 ? "99+" : entries.Count.ToString();
         AutomationProperties.SetName(Todos, $"Todos, {entries.Count} open");
@@ -43,23 +85,53 @@ internal partial class PetToolsPanel : UserControl
     private void ShowTaskRows()
     {
         TaskList.Children.Clear();
-        if (_entries == null || _entries.Count == 0)
-        {
-            TaskList.Children.Add(new TextBlock { Text = _emptyMessage, TextWrapping = TextWrapping.Wrap });
-            return;
-        }
-        foreach (var entry in _entries)
+        if (_entries == null) return;
+        foreach (var (entry, priority) in _entries)
         {
             string title = TodoDetails.Parse(entry.Text).Body;
+            var text = TodoRichText.Create(title, entry.IsCompleted);
+            text.FontSize = 14;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            text.Bind(TextBlock.ForegroundProperty, text.GetResourceObservable("PrimaryTextBrush"));
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            Grid.SetColumn(text, 1);
+            content.Children.Add(text);
             var row = new HoldToCompleteCheckBox
             {
-                Content = new TextBlock { Text = title, FontSize = 13, TextWrapping = TextWrapping.Wrap }
+                Content = content,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
+            var card = new Grid();
+            if (_todoLook is { } look)
+            {
+                TodoVisuals.RowSurface(card, look);
+                TodoVisuals.Checkbox(row, look, look.Rows == "pixel-voyage", child: true);
+                text.FontFamily = TodoVisuals.BodyFont;
+                var marker = new Button { IsHitTestVisible = false, Focusable = false };
+                TodoVisuals.PriorityBadge(marker, priority, look);
+                marker.Width = marker.Height = marker.MinHeight = 22;
+                marker.Margin = new Thickness(0, 0, 6, 0);
+                content.Children.Add(marker);
+            }
+            else
+            {
+                var marker = new TextBlock { Text = $"P{priority}", FontSize = 11, FontWeight = FontWeight.SemiBold,
+                    Margin = new Thickness(4, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+                marker.Bind(TextBlock.ForegroundProperty, marker.GetResourceObservable("SecondaryTextBrush"));
+                content.Children.Add(marker);
+                var progress = new ProgressBar { Height = 2, Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Bottom,
+                    Background = Brushes.Transparent, IsHitTestVisible = false, ZIndex = 1 };
+                progress.Bind(ProgressBar.ValueProperty, row.GetObservable(HoldToCompleteCheckBox.HoldProgressProperty));
+                card.Children.Add(progress);
+            }
+            row.MinHeight = 34;
+            row.Padding = new Thickness(6, 4);
             AutomationProperties.SetName(row, title);
-            AutomationProperties.SetHelpText(row, "Hold for 1 second to complete.");
+            AutomationProperties.SetHelpText(row, $"Priority {priority}. Hold for 1 second to complete.");
             ToolTip.SetTip(row, "Hold for 1 second to complete");
             row.IsCheckedChanged += (_, _) => { if (row.IsChecked == true) CompleteRequested?.Invoke(entry); };
-            TaskList.Children.Add(row);
+            card.Children.Add(row);
+            TaskList.Children.Add(card);
         }
     }
 }

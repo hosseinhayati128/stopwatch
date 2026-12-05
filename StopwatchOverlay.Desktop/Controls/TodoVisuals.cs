@@ -85,6 +85,18 @@ public static class TodoVisuals
         button.Styles.Add(new Style(s => s.OfType<Button>().Class(":focus-visible")) { Setters = { new Setter(Border.BorderBrushProperty, Brush.Parse("#3F9DAF")), new Setter(Border.BorderThicknessProperty, new Thickness(2)) } });
     }
 
+    public static void ResetStyledButton(Button button)
+    {
+        if (!button.Classes.Contains("todoStyledButton")) return;
+        ReleaseContent(button);
+        foreach (var property in new AvaloniaProperty[] { Button.TemplateProperty, Button.BackgroundProperty,
+            Button.ForegroundProperty, Button.BorderBrushProperty, Button.BorderThicknessProperty,
+            Button.CornerRadiusProperty, Button.FontFamilyProperty, Button.MinHeightProperty })
+            button.ClearValue(property);
+        button.Styles.Clear();
+        button.Classes.Remove("todoStyledButton");
+    }
+
     public static void Checkbox(CheckBox box, TodoAppearanceProfile p, bool pixel = false, bool child = false)
     {
         ReleaseContent(box);

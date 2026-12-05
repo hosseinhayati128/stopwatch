@@ -5,6 +5,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -466,17 +467,84 @@ internal static class DesktopPetChecks
         ClockOverlayChecks.Pump(150);
         Require(!todoEditor.IsVisible && !overlay.IsVisible, "Saving from Luffy must leave the desktop todo overlay hidden.");
 
+        var savedTask = ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
+            .Single(entry => entry.Text == "From Luffy's hover panel");
+        Require(TodoOrganizationStore.SetPriority(settings.ObsidianVaultFolder, savedTask, 2, settings.NotesSubfolder).Success,
+            "Could not set the fixture task's priority.");
+        overlay.ReloadTodos();
         Hover();
         ClockOverlayChecks.Pump(400);
         Require(popup.IsOpen && panel.FindControl<Border>("Badge")!.IsVisible &&
             panel.FindControl<TextBlock>("Count")!.Text == "1", "The badge must count pending todos after a save.");
+        var toolbar = panel.FindControl<TodoFrame>("ToolRow")!;
+        string originalTheme = settings.ThemeMode, originalProfile = settings.TodoAppearance.Profile;
+        var appearances = AppThemeCatalog.All.Select(theme => (theme, "classic"))
+            .Append((AppThemeCatalog.Nika, "pixel")).Append((originalTheme, originalProfile));
+        foreach (var (theme, profile) in appearances)
+        {
+            var change = settings.ThemeMode == theme && settings.TodoAppearance.Profile != profile
+                ? SettingsChangeKind.TodoAppearance : SettingsChangeKind.Theme;
+            settings.ThemeMode = theme;
+            settings.TodoAppearance.Profile = profile;
+            Call(controller, "OnSettingsChanged", change);
+            ClockOverlayChecks.Pump(50);
+            bool nika = theme == AppThemeCatalog.Nika;
+            bool pixel = nika ? settings.TodoAppearance.Current.Toolbar == "pixel-controls" :
+                theme is AppThemeCatalog.PixelDeckDay or AppThemeCatalog.PixelDeckNight;
+            var buttons = toolbar.GetVisualDescendants().OfType<Button>().ToArray();
+            Require(buttons.Length == 3, "The hover strip must contain all three tools.");
+            foreach (var button in buttons)
+            {
+                var glyph = button.GetVisualDescendants().OfType<NikaActionIcon>().Single();
+                var ink = toolbar.FindResource("OverlayActionForegroundBrush");
+                Require(button.Bounds.Size == new Size(46, 36) && glyph.Pixel == pixel && Equals(glyph.Ink, ink),
+                    $"{button.Name} in {theme}/{profile}: size {button.Bounds.Size}, pixel {glyph.Pixel}/{pixel}, ink {glyph.Ink}/{ink}, foreground {button.Foreground}, toolbar open {popup.IsOpen}.");
+            }
+            var counter = panel.FindControl<Border>("Badge")!;
+            Require(toolbar.Pixel == pixel && toolbar.Background != null &&
+                Equals(toolbar.Background, nika ? TodoVisuals.Navy : toolbar.FindResource("OverlayToolbarSurfaceBrush")) &&
+                counter.IsVisible && Equals(counter.Background, nika ? TodoVisuals.Gold : toolbar.FindResource("PrimaryActionBrush")),
+                $"The toolbar frame and visible todo badge must follow {theme}/{profile}.");
+            if (nika && Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } preview)
+                CaptureHoverStrip(surface, panel, Path.ChangeExtension(preview, profile + ".png"));
+            Click("Todos");
+            var todoPane = panel.FindControl<TodoFrame>("TodoPane")!;
+            var task = todoPane.GetVisualDescendants().OfType<HoldToCompleteCheckBox>().Single();
+            var footer = panel.FindControl<Button>("Manage")!.GetVisualDescendants().OfType<TodoFrame>().SingleOrDefault();
+            var paper = nika ? TodoVisuals.Paper(settings.TodoAppearance.Current) : todoPane.FindResource("DialogSurfaceBrush");
+            Require(todoPane.IsVisible && todoPane.Background is ISolidColorBrush actualPaper &&
+                paper is ISolidColorBrush expectedPaper && actualPaper.Color == expectedPaper.Color &&
+                panel.FindControl<TodoArtwork>("TodoEmblem")!.IsVisible == nika &&
+                task.GetVisualDescendants().OfType<TodoFrame>().Any() == nika &&
+                (nika ? footer?.Pixel == pixel : footer == null) &&
+                AutomationProperties.GetHelpText(task)!.Contains("Priority 2"),
+                $"The compact Todo list must use the active paper, task style and saved priority in {theme}/{profile}.");
+            if (nika && Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } todoPreview)
+                CaptureHoverStrip(surface, panel, Path.ChangeExtension(todoPreview, $"todos.{profile}.png"));
+            Click("Todos");
+        }
         if (Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } path)
         {
             ClockOverlayChecks.Pump(700);
             CaptureHoverStrip(surface, panel, path);
         }
-        Click("Todos");
-        var row = panel.FindControl<StackPanel>("TaskList")!.Children.OfType<HoldToCompleteCheckBox>().Single();
+        var todosButton = panel.FindControl<Button>("Todos")!;
+        var presenter = todosButton.GetVisualDescendants().OfType<ContentPresenter>().First();
+        root = TopLevel.GetTopLevel(panel)!;
+        RunningClocksChecks.Pointer(root, todosButton, RawPointerEventType.Move);
+        ClockOverlayChecks.Pump(150);
+        Require(Equals(presenter.Background, toolbar.FindResource("OverlayHoverBrush")),
+            $"Hovering Todos must use the toolbar hover color (got {presenter.Background}).");
+        RunningClocksChecks.Pointer(root, todosButton, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
+        ClockOverlayChecks.Pump(150);
+        Require(Equals(presenter.Background, toolbar.FindResource("OverlayPressedBrush")),
+            $"Pressing Todos must use the toolbar pressed color (got {presenter.Background}).");
+        RunningClocksChecks.Pointer(root, todosButton, RawPointerEventType.LeftButtonUp);
+        RunningClocksChecks.Pointer(root, panel.FindControl<Button>("Time")!, RawPointerEventType.Move);
+        ClockOverlayChecks.Pump(150);
+        Require(Equals(presenter.Background, toolbar.FindResource("OverlayPressedBrush")),
+            "The Todos button must stay highlighted while its panel is open.");
+        var row = panel.FindControl<StackPanel>("TaskList")!.GetVisualDescendants().OfType<HoldToCompleteCheckBox>().Single();
         Require(AutomationProperties.GetName(row) == "From Luffy's hover panel" && !panel.FindControl<StackPanel>("TimerPane")!.IsVisible,
             "Todos must show the saved task in the strip.");
         var todoRoot = TopLevel.GetTopLevel(row)!;
@@ -490,7 +558,7 @@ internal static class DesktopPetChecks
         bool saved = ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
             .Single(e => e.Text == "From Luffy's hover panel").IsCompleted;
         var count = panel.FindControl<TextBlock>("Count")!.Text;
-        Require(saved && !badge.IsVisible && Animation(pet) == "celebrate",
+        Require(saved && !badge.IsVisible && panel.FindControl<TextBlock>("TodoEmpty") is { IsVisible: true, Text: "No open todos." } && Animation(pet) == "celebrate",
             $"Holding a task must complete it (saved={saved}, count={count}, animation={Animation(pet)}, open={popup.IsOpen}).");
         ClockOverlayChecks.Pump(100);
         Click("Manage");

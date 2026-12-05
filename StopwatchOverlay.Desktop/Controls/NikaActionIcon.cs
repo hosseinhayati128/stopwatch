@@ -15,6 +15,7 @@ public sealed class NikaActionIcon : Control
     public bool Pixel { get => GetValue(PixelProperty); set => SetValue(PixelProperty, value); }
     private static readonly Dictionary<string, Geometry> PixelSymbols = new()
     {
+        ["Todos"] = Geometry.Parse("M0,3H1V4H2V3H3V2H4V4H3V5H2V6H1V5H0Z M6,3H12V5H6Z M0,8H1V9H2V8H3V7H4V9H3V10H2V11H1V10H0Z M6,8H12V10H6Z"),
         ["Records & Analytics"] = Geometry.Parse("M8,1H11V11H8Z M4,4H7V11H4Z M0,7H3V11H0Z"),
         ["Settings"] = Geometry.Parse("M5,0H7V2H8V1H10V2H11V3H10V4H11V5H12V7H11V8H10V9H11V10H10V11H8V10H7V12H5V10H4V11H2V10H1V9H2V8H1V7H0V5H1V4H2V3H1V2H2V1H4V2H5Z M4,3V4H3V8H4V9H8V8H9V4H8V3Z M5,4H7V5H8V7H7V8H5V7H4V5H5Z"),
         ["Shortcuts"] = Geometry.Parse("M1,1H11V2H12V9H11V10H1V9H0V2H1Z M2,2V3H1V8H2V9H10V8H11V3H10V2Z M2,3H3V4H2Z M4,3H5V4H4Z M6,3H7V4H6Z M8,3H9V4H8Z M3,5H4V6H3Z M5,5H6V6H5Z M7,5H8V6H7Z M9,5H10V6H9Z M3,7H9V8H3Z"),
@@ -33,6 +34,7 @@ public sealed class NikaActionIcon : Control
     };
     private static readonly Dictionary<string, Geometry> Symbols = new()
     {
+        ["Todos"] = Geometry.Parse("M2,7 L4,9 L7,5 M10,7 H22 M2,16 L4,18 L7,14 M10,16 H22"),
         ["Next"] = Geometry.Parse("M2,12H17 M10,5L17,12L10,19 M21,4V20"),
         ["Stopwatch"] = Geometry.Parse("M8,2H16 M12,2V6 M20,14A8,8 0 1 1 4,14A8,8 0 1 1 20,14 M12,9V14H16"),
         ["Start"] = Geometry.Parse("M6,3 L21,12 L6,21 Z"),

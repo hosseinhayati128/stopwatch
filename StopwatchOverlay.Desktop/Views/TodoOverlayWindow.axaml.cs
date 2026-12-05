@@ -47,7 +47,7 @@ public partial class TodoOverlayWindow : Window
     private PixelPoint _anchor;
 
     public bool IsExpanded { get; private set; }
-    internal IReadOnlyList<NoteEntry> PendingTodos { get; private set; } = Array.Empty<NoteEntry>();
+    internal IReadOnlyList<(NoteEntry Entry, int Priority)> PendingTodos { get; private set; } = [];
     public event Action? AddTodoRequested;
     internal event Action? TodoCompleted;
 
@@ -274,7 +274,8 @@ public partial class TodoOverlayWindow : Window
             _snapshot = snapshot;
             var scrollOffset = TodoScrollViewer.Offset;
             TodoRows.Children.Clear();
-            PendingTodos = entries.Where(entry => !entry.IsCompleted).ToArray();
+            PendingTodos = entries.Where(entry => !entry.IsCompleted)
+                .Select(entry => (entry, _organization?.GetPriority(entry) ?? 3)).ToArray();
             int remaining = PendingTodos.Count;
             TodoCount.Text = IsNikaTodo ? $"{remaining} open" : remaining == 1 ? "1 task remaining" : $"{remaining} tasks remaining";
             EmptyMessage.IsVisible = visible.Length == 0 && !IsNikaTodo;

@@ -113,16 +113,13 @@ public partial class TodoOverlayWindow
             Resource(TodoCount,TextBlock.ForegroundProperty,"SecondaryTextBrush");
             Resource(TodoHeading,TextBlock.FontFamilyProperty,"DisplayHeadingFontFamily");
             TodoVisuals.ReleaseContent(ShowCompletedToggle);
-            TodoVisuals.ReleaseContent(AddTodoButton);
+            TodoVisuals.ResetStyledButton(AddTodoButton);
             ShowCompletedToggle.ClearValue(CheckBox.TemplateProperty);
             ShowCompletedToggle.ClearValue(CheckBox.MinHeightProperty);
             ShowCompletedToggle.ClearValue(CheckBox.PaddingProperty);
             ShowCompletedToggle.ClearValue(FontFamilyProperty);
             AddTodoButton.ClearValue(Button.PaddingProperty);
             Resource(ShowCompletedToggle,CheckBox.ForegroundProperty,"PrimaryTextBrush");
-            foreach (var property in new AvaloniaProperty[] { Button.TemplateProperty,Button.BackgroundProperty,Button.ForegroundProperty,Button.BorderBrushProperty,Button.BorderThicknessProperty,Button.CornerRadiusProperty,FontFamilyProperty,Button.MinHeightProperty }) AddTodoButton.ClearValue(property);
-            AddTodoButton.Styles.Clear();
-            AddTodoButton.Classes.Remove("todoStyledButton");
             foreach(var property in new AvaloniaProperty[] { ComboBox.BackgroundProperty,ComboBox.BorderBrushProperty,ComboBox.BorderThicknessProperty,ComboBox.ForegroundProperty }) TodoSortCombo.ClearValue(property);
             Resource(EmptyMessage,TextBlock.ForegroundProperty,"SecondaryTextBrush");
             EmptyMessage.Margin = new Thickness(0,8,0,16); EmptyMessage.TextAlignment = TextAlignment.Left; EmptyMessage.ClearValue(TextBlock.FontSizeProperty);
