@@ -192,6 +192,93 @@ internal static class DesktopPetControlChecks
         return array;
     }
 
+    internal static void RunSkidTurn()
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
+        var windowType = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetWindow", true)!;
+        var window = (Window)Activator.CreateInstance(windowType, Internal, null, [null, 100], null)!;
+        try
+        {
+            double[] ends = (double[])windowType.GetField("_skidFrameEnds", Internal)!.GetValue(window)!;
+            Require(ends.Length == 5, "All four skid variants must supply five matching exposures.");
+            var step = type.GetMethod("Step", Internal)!;
+            var pose = type.GetProperty("Pose", Internal)!;
+            var position = type.GetProperty("Position", Internal)!;
+            var empty = PlatformArray();
+            var platform = PlatformArray((0, 1200, 400));
+            object NewBody(int y)
+            {
+                var body = Activator.CreateInstance(type, Internal, null,
+                    [new PixelRect(0, 0, 1200, 640), 96, 1d, new PixelPoint(550, y)], null)!;
+                type.GetProperty("SkidFrameEnds", Internal)!.SetValue(body, ends);
+                return body;
+            }
+            foreach (int dir in new[] { -1, 1 })
+            foreach (int fps in new[] { 30, 60, 120 })
+            foreach (bool secondFoot in new[] { false, true })
+            {
+                object body = NewBody(544);
+                void Tick(int axis) => step.Invoke(body, [1d / fps, axis, false, false, false, empty]);
+                (string? Clip, int Frame) Pose() => ((string?, int))pose.GetValue(body)!;
+                PixelPoint At() => (PixelPoint)position.GetValue(body)!;
+                for (int i = 0; i < fps; i++) Tick(dir);
+                for (int i = 0; i < fps && Pose().Frame != (secondFoot ? 4 : 0); i++) Tick(dir);
+                Require(Pose() == ("control_walk_", secondFoot ? 4 : 0), "Approach must reach the requested foot.");
+                int start = At().X;
+                Tick(0);
+                var observed = new HashSet<int>();
+                string turn = secondFoot ? "control_skid_far_" : "control_skid_near_";
+                int? plantX = null;
+                for (int i = 0; i < fps; i++)
+                {
+                    Tick(-dir);
+                    var (clip, index) = Pose();
+                    if (clip != turn) break;
+                    if (index == 0) Require((At().X - start) * dir > 0, "Brake must carry the incoming momentum.");
+                    if (index is 1 or 2 or 3)
+                    {
+                        plantX ??= At().X;
+                        Require(At().X == plantX, "The pivot must stay planted until push-off.");
+                    }
+                    Require(At().Y == 544, "A skid must hold the floor height.");
+                    Call(window, "UpdateMovementPose", body);
+                    string expected = turn + (dir == 1 ? "left" : "right");
+                    Require(Equals(windowType.GetField("_animationName", Internal)!.GetValue(window), expected) &&
+                        Equals(windowType.GetField("_frameIndex", Internal)!.GetValue(window), index),
+                        "The live renderer must resolve both phase-specific clips.");
+                    observed.Add(index);
+                }
+                Require(observed.SetEquals(Enumerable.Range(0, ends.Length)) && Pose().Clip == "control_walk_",
+                    "The reversal must play every exposure and return to the outgoing gait.");
+                int end = At().X;
+                Tick(-dir);
+                Require((At().X - end) * dir < 0, "The outgoing stride must follow the held direction.");
+            }
+            foreach (string action in new[] { "jump", "drop", "disappear", "release", "turn back", "tap", "pause" })
+            {
+                object body = NewBody(304);
+                void Tick(int axis, bool jump = false, bool drop = false, Array? geometry = null) =>
+                    step.Invoke(body, [1d / 60, axis, jump, jump, drop, geometry ?? platform]);
+                string? Clip() => (((string?, int))pose.GetValue(body)!).Item1;
+                for (int i = 0; i < (action == "tap" ? 4 : 42); i++) Tick(1);
+                if (action == "pause") for (int i = 0; i < 10; i++) Tick(0);
+                Tick(-1);
+                if (action is "tap" or "pause")
+                {
+                    Require(Clip() == "control_walk_", "A quick tap or a turn from rest must respond immediately.");
+                    continue;
+                }
+                Require(Clip()!.StartsWith("control_skid_"), "A grounded reversal should start the skid.");
+                Tick(action switch { "turn back" => 1, "release" => 0, _ => -1 },
+                    jump: action == "jump", drop: action == "drop", geometry: action == "disappear" ? empty : platform);
+                Require(Clip() == (action switch { "jump" => "control_jump_", "drop" => "control_drop",
+                    "disappear" => "control_fall_", "turn back" => "control_walk_", _ => null }),
+                    $"The skid must immediately yield to {action}.");
+            }
+        }
+        finally { window.Close(); }
+    }
+
     internal static void RunJumpHeights()
     {
         var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
@@ -467,10 +554,12 @@ internal static class DesktopPetControlChecks
             {
                 Call(pet, "SetDisplaySize", percent);
                 ClockOverlayChecks.Pump(60);
-                foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left", "control_land_right", "control_vertical", "control_drop", "control_settle" })
+                foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left",
+                    "control_land_right", "control_vertical", "control_drop", "control_settle",
+                    "control_skid_near_left", "control_skid_near_right", "control_skid_far_left", "control_skid_far_right" })
                 {
                     Call(pet, "Play", pose);
-                    int count = pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 :
+                    int count = pose.StartsWith("control_skid_") ? 5 : pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 :
                         pose is "control_vertical" or "control_drop" ? 1 : 2;
                     for (int i = 0; i < count; i++)
                     {

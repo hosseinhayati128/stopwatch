@@ -55,6 +55,7 @@ internal sealed partial class DesktopPetWindow
     private readonly List<DesktopPetPlatform> _movementLedges = [];
     private int _footAnchor;
     private DesktopPetMovement.LedgePose[] _ledgePoses = [];
+    private double[] _skidFrameEnds = [];
     private readonly Dictionary<PixelRect, int> _soleRows = [];
     private bool _feetAligned, _savedFeetAligned;
 
@@ -76,6 +77,18 @@ internal sealed partial class DesktopPetWindow
             _ledgePoses = grab.Frames.Select(frame => new DesktopPetMovement.LedgePose(
                 new Point(frame.LedgeAnchor![0] / (double)pack.FrameSize[0], frame.LedgeAnchor[1] / (double)pack.FrameSize[1]),
                 frame.DurationMs / 1000d)).ToArray();
+        }
+        string[] skids = ["control_skid_near_left", "control_skid_far_left", "control_skid_near_right", "control_skid_far_right"];
+        if (_animations.TryGetValue(skids[0], out var skid))
+        {
+            var durations = skid.Frames.Select(frame => frame.DurationMs).ToArray();
+            if (durations.Length >= 2 && durations.All(ms => ms >= 50) &&
+                skids.All(name => _animations.TryGetValue(name, out var clip) &&
+                    clip.Frames.Select(frame => frame.DurationMs).SequenceEqual(durations)))
+            {
+                double elapsed = 0;
+                _skidFrameEnds = durations.Select(ms => elapsed += ms / 1000d).ToArray();
+            }
         }
         surface.Children.Add(_controlIndicator);
         _movementTimer.Tick += (_, _) => StepKeyboardControl();
@@ -341,7 +354,8 @@ internal sealed partial class DesktopPetWindow
             var origin = this.PointToScreen(default);
             _clientOffset = origin - Position;
             _clientSide = Math.Max(1, this.PointToScreen(new Point(0, ClientSize.Height)).Y - origin.Y);
-            _movement = new DesktopPetMovement(screen.WorkingArea, _clientSide, screen.Scaling, origin) { LedgePoses = _ledgePoses };
+            _movement = new DesktopPetMovement(screen.WorkingArea, _clientSide, screen.Scaling, origin)
+                { LedgePoses = _ledgePoses, SkidFrameEnds = _skidFrameEnds };
             AlignVisibleFeet();
             HideTools();
         }
@@ -387,6 +401,7 @@ internal sealed partial class DesktopPetWindow
         int sole = _footAnchor;
         // Register planted poses to the actual sole. Airborne and event poses keep their authored lift.
         if (_animationName is Idle or Working or Thinking or "control_land_left" or "control_land_right" or "control_settle" ||
+            _animationName.StartsWith("control_skid_", StringComparison.Ordinal) ||
             (_animationName is "control_walk_left" or "control_walk_right" && _frameIndex % 4 != 3) ||
             (_animationName is "control_jump_left" or "control_jump_right" or "control_vertical" or "control_drop" && _frameIndex == 0))
         {

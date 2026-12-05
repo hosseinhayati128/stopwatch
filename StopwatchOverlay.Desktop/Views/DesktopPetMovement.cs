@@ -38,6 +38,7 @@ internal sealed partial class DesktopPetMovement
         get
         {
             if (_grip != null) return ("control_grab_", _gripFrame);
+            if (_skidTime >= 0) return (_skidFar ? "control_skid_far_" : "control_skid_near_", _skidFrame);
             if (_gather > 0) return (_airPose switch {
                 AirPose.Vertical => "control_vertical", AirPose.Drop => "control_drop", _ => "control_jump_"
             }, 0);
@@ -80,7 +81,10 @@ internal sealed partial class DesktopPetMovement
         bool wasPlaced = !_hasMoved;
         _hasMoved = true;
 
-        _x = Math.Clamp(_x + horizontal * walk * _scale * dt, _left, _right);
+        bool interruptTurn = jump || _gather > 0 || _landing > 0 || Surface == DesktopPetSurface.Air ||
+            (drop && Surface == DesktopPetSurface.Platform);
+        double travel = StepTurn(dt, horizontal, interruptTurn, walk * _scale);
+        _x = Math.Clamp(_x + travel, _left, _right);
         if (horizontal != 0) FacingRight = horizontal > 0;
         bool wasWalking = Walking;
         Walking = _x != oldX;
@@ -113,6 +117,7 @@ internal sealed partial class DesktopPetMovement
             }
             else if (supported)
             {
+                if (_skidTime >= 0) return;
                 // In the drawings the planted sandal sweeps about 84 of 256 source pixels
                 // over a quarter cycle. Scale that stride with the displayed pet.
                 if (!Walking || _landing > 0) _stride = .125;
@@ -121,6 +126,7 @@ internal sealed partial class DesktopPetMovement
                     if (!wasWalking) _stride = .125; // Start from the foot underneath the hips.
                     _stride = (_stride + Math.Abs(_x - oldX) / (2 * _radius * 1.3)) % 1;
                 }
+                if (_landing <= 0) RememberGroundStride(horizontal, _x - oldX, dt);
                 return;
             }
             else _airPose = Walking ? AirPose.Running : AirPose.Vertical;
@@ -139,6 +145,8 @@ internal sealed partial class DesktopPetMovement
             _velocityY = Math.Max(_velocityY, 180 * _scale);
         }
 
+        _skidTime = -1;
+        _runDistance = 0;
         _gather = 0;
         _stride = 0;
         Surface = DesktopPetSurface.Air;
