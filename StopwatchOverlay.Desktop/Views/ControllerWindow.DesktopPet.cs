@@ -13,6 +13,12 @@ public partial class ControllerWindow
 
     internal void ToggleDesktopPet() => SetDesktopPetVisible(_desktopPet == null);
 
+    private void ToggleDesktopPetPanel(PetToolPanel panel)
+    {
+        if (_desktopPet == null) SetDesktopPetVisible(true);
+        _desktopPet?.ToggleToolPanelFromShortcut(panel);
+    }
+
     private void SetDesktopPetVisible(bool visible)
     {
         if (_isExiting || visible == (_desktopPet != null)) return;

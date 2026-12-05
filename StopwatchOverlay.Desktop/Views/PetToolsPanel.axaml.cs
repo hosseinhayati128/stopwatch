@@ -7,6 +7,8 @@ using StopwatchOverlay.Desktop.Controls;
 
 namespace StopwatchOverlay.Desktop.Views;
 
+internal enum PetToolPanel { Stopwatch, Todos }
+
 internal partial class PetToolsPanel : UserControl
 {
     private IReadOnlyList<(NoteEntry Entry, int Priority)>? _entries;
@@ -16,13 +18,18 @@ internal partial class PetToolsPanel : UserControl
     public PetToolsPanel()
     {
         InitializeComponent();
-        Time.Click += (_, _) => { TimerPane.IsVisible = !TimerPane.IsVisible; TodoPane.IsVisible = false; };
-        Todos.Click += (_, _) =>
-        {
-            TodoPane.IsVisible = !TodoPane.IsVisible;
-            TimerPane.IsVisible = false;
-            if (TodoPane.IsVisible) ShowTaskRows();
-        };
+        Time.Click += (_, _) => ShowPanel(TimerPane.IsVisible ? null : PetToolPanel.Stopwatch);
+        Todos.Click += (_, _) => ShowPanel(TodoPane.IsVisible ? null : PetToolPanel.Todos);
+    }
+
+    internal bool IsShowing(PetToolPanel panel) => panel == PetToolPanel.Stopwatch ? TimerPane.IsVisible : TodoPane.IsVisible;
+
+    internal void ShowPanel(PetToolPanel? panel)
+    {
+        TimerPane.IsVisible = panel == PetToolPanel.Stopwatch;
+        bool showTodos = panel == PetToolPanel.Todos;
+        if (showTodos && !TodoPane.IsVisible) ShowTaskRows();
+        TodoPane.IsVisible = showTodos;
     }
 
     internal void ApplyTheme(AppSettings settings)

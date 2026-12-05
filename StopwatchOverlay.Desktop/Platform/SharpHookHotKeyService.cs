@@ -116,7 +116,7 @@ public sealed class SharpHookHotKeyService : IHotKeyService
         foreach (var (action, binding) in _registered)
         {
             if (binding != (mods, vk)) continue;
-            if (action is ShortcutAction.CommandLeader or ShortcutAction.NoteCommandLeader)
+            if (action is ShortcutAction.CommandLeader or ShortcutAction.NoteCommandLeader or ShortcutAction.PetCommandLeader)
                 IsInCommandMode = true;
             HotKeyPressed?.Invoke(this, action);
             return false;

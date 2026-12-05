@@ -149,11 +149,9 @@ public partial class ShortcutCommandHintWindow : Window
                 (ShortcutAction.AddRecord,"Add time record"), (ShortcutAction.PeriodicReview,"Activity & Time Review"), (ShortcutAction.SyncActivityWatch,"Sync ActivityWatch")),
             Group("Overlay & navigation", (ShortcutAction.ToggleOverlay,"Show / hide overlay"), (ShortcutAction.NextTimer,"Next timer"),
                 (ShortcutAction.OpenController,"Open controller"), (ShortcutAction.ShowAllClocks,"Choose a clock"), (ShortcutAction.ToggleActiveClocks,"Running clocks"),
-                (ShortcutAction.SeparateOverlay,"Separate overlay"), (ShortcutAction.MergeOverlay,"Merge overlay"), (ShortcutAction.NextSeparatedOverlay,"Next overlay"),
-                (ShortcutAction.ControlDesktopPet,"Control Luffy"))
+                (ShortcutAction.SeparateOverlay,"Separate overlay"), (ShortcutAction.MergeOverlay,"Merge overlay"), (ShortcutAction.NextSeparatedOverlay,"Next overlay"))
         ] : Rows((ShortcutAction.StartStop,"Start / stop"), (ShortcutAction.Reset,"Reset timer"), (ShortcutAction.ToggleClock,"Clock / stopwatch"),
-            (ShortcutAction.ToggleOverlay,"Show / hide overlay"), (ShortcutAction.NextTimer,"Next timer"), (ShortcutAction.ShowAllClocks,"Choose a clock"),
-            (ShortcutAction.ControlDesktopPet,"Control Luffy")).ToArray();
+            (ShortcutAction.ToggleOverlay,"Show / hide overlay"), (ShortcutAction.NextTimer,"Next timer"), (ShortcutAction.ShowAllClocks,"Choose a clock")).ToArray();
         var body = new Grid { ColumnDefinitions = new(string.Join(",12,", Enumerable.Repeat("*", columns))),
             RowDefinitions = new(string.Join(",4,", Enumerable.Repeat("Auto", Math.Max(1, (items.Length + columns - 1) / columns)))) };
         for (int i = 0; i < items.Length; i++)

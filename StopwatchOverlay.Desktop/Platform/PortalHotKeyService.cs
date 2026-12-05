@@ -89,6 +89,7 @@ public sealed class PortalHotKeyService : IHotKeyService
                     id = item.Key.ToString(),
                     description = item.Key == ShortcutAction.CommandLeader ? "Timer command menu" :
                         item.Key == ShortcutAction.NoteCommandLeader ? "Quick notes menu" :
+                        item.Key == ShortcutAction.PetCommandLeader ? "Luffy command menu" :
                         item.Key == ShortcutAction.OpenController ? "Open Stopwatch controller" : "Show active timer",
                     trigger = FormatTrigger(item.Value.Modifiers, item.Value.Key)
                 })));

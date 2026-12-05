@@ -2,7 +2,9 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media.Imaging;
@@ -355,14 +357,14 @@ internal static class DesktopPetControlChecks
 
     internal static void RunKeys()
     {
-        Require(ShortcutCommandMap.TryGetAction('4', out var action) && action.ToString() == "ControlDesktopPet",
-            "The default timer chord 4 must select Luffy controls.");
+        Require(!ShortcutCommandMap.TryGetAction('4', out _), "The timer leader must leave 4 unassigned by default.");
         var settings = new AppSettings();
-        settings.CommandModeKeys.Remove(action);
+        settings.CommandModeKeys[ShortcutAction.ControlDesktopPet] = '4';
         settings.CommandModeKeys[ShortcutAction.Lap] = '4';
         settings.EnsureCommandModeKeys();
-        Require(settings.CommandModeKeys[action] == 0 && settings.CommandModeKeys[ShortcutAction.Lap] == '4',
-            "Adding Luffy's shortcut must preserve a custom binding already using 4.");
+        Require(!settings.CommandModeKeys.ContainsKey(ShortcutAction.ControlDesktopPet) &&
+            settings.CommandModeKeys[ShortcutAction.Lap] == '4',
+            "Removing the old Luffy chord must preserve a custom timer binding using 4.");
 
         if (!OperatingSystem.IsWindows()) return;
         using var service = (SharpHookHotKeyService)Activator.CreateInstance(typeof(SharpHookHotKeyService),
@@ -441,12 +443,75 @@ internal static class DesktopPetControlChecks
         try
         {
             controller.Show();
+            if (nativeHook != null) Call(controller, "InitializePlatformServices");
+            void PetChord(uint key)
+            {
+                if (nativeHook != null)
+                {
+                    var leader = AppSettings.PetLeaderShortcut;
+                    Call(nativeHook, "OnWindowsKey", leader.VirtualKey, true, leader.Modifiers);
+                    Call(nativeHook, "OnWindowsKey", leader.VirtualKey, false, 0u);
+                    Require((bool)Call(nativeHook, "OnWindowsKey", key, true, 0u)!,
+                        "Win+F4 must capture the follow-up key immediately.");
+                    Call(nativeHook, "OnWindowsKey", key, false, 0u);
+                }
+                else
+                {
+                    Call(controller, "OnHotKeyPressed", null, ShortcutAction.PetCommandLeader);
+                    Call(controller, "OnCommandKeyPressed", null, key);
+                }
+                ClockOverlayChecks.Pump(80);
+            }
+            PetChord(ShortcutCommandMap.VK_ESCAPE);
+            Require(!settings.DesktopPetVisible, "Escape must cancel the Luffy shortcut.");
+            PetChord(ShortcutCommandMap.VK_KEY_O);
+            Require(settings.DesktopPetVisible, "Win+F4, O must show Luffy.");
+            PetChord(ShortcutCommandMap.VK_KEY_O);
+            Require(!settings.DesktopPetVisible, "Win+F4, O must hide Luffy.");
+            Call(controller, "OnCommandKeyPressed", null, ShortcutCommandMap.VK_KEY_O);
+            ClockOverlayChecks.Pump(40);
+            Require(!settings.DesktopPetVisible, "An O outside the shortcut sequence must leave Luffy hidden.");
+
             Call(controller, "OnHotKeyPressed", null, ShortcutAction.CommandLeader);
             ClockOverlayChecks.Pump(40);
             Call(controller, "OnCommandKeyPressed", null, (uint)'4');
             ClockOverlayChecks.Pump(80);
-            var pet = (Window)controller.GetType().GetField("_desktopPet", Internal)!.GetValue(controller)!;
+            Require(!settings.DesktopPetVisible, "Win+F2, 4 must leave Luffy hidden.");
+
+            var petField = controller.GetType().GetField("_desktopPet", Internal)!;
+            PetChord(ShortcutCommandMap.VK_KEY_S);
+            var stopwatchPet = (Window)petField.GetValue(controller)!;
+            var popup = (Popup)stopwatchPet.GetType().GetField("_toolsPopup", Internal)!.GetValue(stopwatchPet)!;
+            var panel = (Control)popup.Child!;
+            var timerPane = panel.FindControl<StackPanel>("TimerPane")!;
+            var todoPane = panel.FindControl<Control>("TodoPane")!;
+            Require(settings.DesktopPetVisible && popup.IsOpen && popup.IsLightDismissEnabled &&
+                timerPane.IsVisible && !todoPane.IsVisible && !string.IsNullOrEmpty(panel.FindControl<TextBlock>("Clock")!.Text),
+                "Win+F4, S must reveal Luffy and open the live stopwatch.");
+            var popupRoot = TopLevel.GetTopLevel(panel)!;
+            RunningClocksChecks.Pointer(popupRoot, panel.FindControl<Button>("Time")!, RawPointerEventType.Move);
+            RunningClocksChecks.Pointer(popupRoot, panel, RawPointerEventType.LeaveWindow);
+            ClockOverlayChecks.Pump(520);
+            Require(popup.IsOpen, "Leaving the keyboard-opened panel with the mouse must keep it open.");
+
+            PetChord(ShortcutCommandMap.VK_KEY_T);
+            Require(popup.IsOpen && todoPane.IsVisible && !timerPane.IsVisible &&
+                panel.FindControl<TextBlock>("TodoEmpty") is { IsVisible: true, Text: "Choose a notes folder in Settings." },
+                "Win+F4, T must replace the stopwatch with the pet todo list.");
+            PetChord(ShortcutCommandMap.VK_KEY_T);
+            Require(!popup.IsOpen && stopwatchPet.IsVisible, "Repeating the todo chord must close the panel.");
+            PetChord(ShortcutCommandMap.VK_KEY_S);
+            panel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = PetKey.Escape });
+            Require(!popup.IsOpen, "Escape within the panel must close it.");
+            PetChord(ShortcutCommandMap.VK_KEY_O);
+
+            PetChord(ShortcutCommandMap.VK_KEY_G);
+            var pet = (Window)petField.GetValue(controller)!;
             bool Controlling() => (bool)pet.GetType().GetProperty("IsKeyboardControlled", Internal)!.GetValue(pet)!;
+            Require(Controlling() && pet.IsVisible, "Win+F4, G must reveal Luffy and enable play.");
+            PetChord(ShortcutCommandMap.VK_KEY_G);
+            Require(!Controlling() && pet.IsVisible, "Win+F4, G must also end play.");
+            PetChord(ShortcutCommandMap.VK_KEY_G);
             bool KeyEvent(PetKey key, uint virtualKey, bool pressed)
             {
                 if (nativeHook != null)
@@ -455,7 +520,7 @@ internal static class DesktopPetControlChecks
                 pet.RaiseEvent(args);
                 return args.Handled;
             }
-            Require(Controlling() && pet.IsVisible, "Win+F2, 4 must reveal Luffy and enable play.");
+            Require(Controlling(), "Win+F4, G must re-enter play.");
             var before = pet.Position;
             Require(KeyEvent(PetKey.Left, 0x25, true), $"Luffy did not handle the left arrow (active={Controlling()}).");
             WaitUntil(() => pet.Position.X < before.X);

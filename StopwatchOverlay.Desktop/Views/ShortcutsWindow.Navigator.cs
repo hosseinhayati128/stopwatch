@@ -67,7 +67,11 @@ public partial class ShortcutsWindow
             new Grid {ColumnDefinitions=new("*,Auto"),Children={Label("0.2 s",11,muted),end}},
             Label("After eligible timer commands, keep command mode open for another key. A longer delay gives you more time to chain actions.",13,muted),Rule(),
             Label("How it works",16),_shortcutExample,Label("The leader opens command mode. Escape leaves it. Individual command keys are on the Command mappings tab.",12,muted));
-        _mainShortcutCards=new Grid {Name="MainShortcutCards",Children={Card(Label("Main shortcuts",21),Label("Select a shortcut to record a new combination.",12,muted),rows),timing}};
+        _mainShortcutCards=new Grid {Name="MainShortcutCards",Children={Card(Label("Main shortcuts",21),Label("Select a shortcut to record a new combination.",12,muted),rows,
+            new StackPanel {Spacing=4,Children={Label("Win+F4 → O  Show or hide Luffy",12,muted),
+                Label("Win+F4 → G  Toggle Luffy’s game mode",12,muted),
+                Label("Win+F4 → S  Open Luffy’s stopwatch",12,muted),
+                Label("Win+F4 → T  Open Luffy’s todo list",12,muted)}}),timing}};
         _mainShortcutTab=Action("01  Main shortcuts","ShortcutsMainTab",true);_mappingShortcutTab=Action("02  Command mappings","ShortcutsMappingsTab");
         _mainShortcutTab.Click+=(_,_)=>SelectShortcutPage(true);_mappingShortcutTab.Click+=(_,_)=>SelectShortcutPage(false);
         _mainShortcutTab.Margin=new(0,0,12,0);

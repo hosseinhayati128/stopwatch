@@ -16,7 +16,7 @@ public static class ShortcutCommandMap
     public const uint VK_SPACE = 0x20;
     public const uint VK_ESCAPE = 0x1B;
     public const uint VK_TAB = 0x09;
-    public const uint VK_KEY_4 = 0x34;
+    public const uint VK_KEY_G = 0x47;
     public const uint VK_KEY_R = 0x52;
     public const uint VK_KEY_O = 0x4F;
     public const uint VK_KEY_L = 0x4C;
@@ -61,7 +61,6 @@ public static class ShortcutCommandMap
         [VK_KEY_J] = ShortcutAction.NextSeparatedOverlay,
         [VK_KEY_K] = ShortcutAction.ShowAllClocks,
         [VK_KEY_H] = ShortcutAction.ToggleActiveClocks,
-        [VK_KEY_4] = ShortcutAction.ControlDesktopPet,
     };
 
     public static Dictionary<uint, ShortcutAction> BuildActionMap(IReadOnlyDictionary<ShortcutAction, uint> commandKeys)

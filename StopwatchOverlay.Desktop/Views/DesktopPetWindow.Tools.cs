@@ -29,6 +29,7 @@ internal sealed partial class DesktopPetWindow
         _toolsPopup.PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.FlipY |
             PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
         _toolsPopup.Topmost = true;
+        _toolsPopup.OverlayDismissEventPassThrough = true;
         surface.Children.Add(_toolsPopup);
         surface.PointerEntered += (_, _) => DelayTools(180);
         surface.PointerExited += (_, _) => DelayTools(450);
@@ -48,9 +49,19 @@ internal sealed partial class DesktopPetWindow
             var dock = Tools.PointToScreen(default).Y < surface.PointToScreen(default).Y ? Dock.Bottom : Dock.Top;
             if (DockPanel.GetDock(Tools.ToolRow) != dock) DockPanel.SetDock(Tools.ToolRow, dock);
         };
-        _toolsPopup.Closed += (_, _) => { _toolRefresh.Stop(); Tools.Collapse(); };
+        _toolsPopup.Closed += (_, _) =>
+        {
+            _toolRefresh.Stop();
+            if (_toolsPopup.IsLightDismissEnabled)
+            {
+                _hoverDelay.Stop();
+                _toolsPopup.IsLightDismissEnabled = false;
+            }
+            Tools.Collapse();
+        };
         _toolRefresh.Tick += (_, _) => RefreshTools?.Invoke();
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) HideTools(); };
+        KeyDown += OnToolsKeyDown;
+        Tools.KeyDown += OnToolsKeyDown;
         Closed += (_, _) => HideTools();
     }
 
@@ -59,6 +70,7 @@ internal sealed partial class DesktopPetWindow
 
     private void DelayTools(int ms)
     {
+        if (_toolsPopup.IsLightDismissEnabled) return;
         _hoverDelay.Stop();
         _hoverDelay.Interval = TimeSpan.FromMilliseconds(ms);
         _hoverDelay.Start();
@@ -66,11 +78,41 @@ internal sealed partial class DesktopPetWindow
 
     private void ShowTools()
     {
-        if (!IsVisible || _movement != null || _dragPress != null || _dragMoved || ContextMenu?.IsOpen == true) return;
+        if (!CanShowTools) return;
         ToolsOpened?.Invoke();
         RefreshTools?.Invoke();
         _toolsPopup.IsOpen = true;
         _toolRefresh.Start();
+    }
+
+    private bool CanShowTools => IsVisible && _movement == null && _dragPress == null && !_dragMoved && ContextMenu?.IsOpen != true;
+
+    internal void ToggleToolPanelFromShortcut(PetToolPanel panel)
+    {
+        if (_toolsPopup.IsOpen && _toolsPopup.IsLightDismissEnabled && Tools.IsShowing(panel))
+        {
+            HideTools();
+            return;
+        }
+
+        StopKeyboardControl();
+        ContextMenu?.Close();
+        if (!CanShowTools) return;
+        if (!_toolsPopup.IsLightDismissEnabled)
+        {
+            // Light dismissal must be set before opening the popup.
+            HideTools();
+            _toolsPopup.IsLightDismissEnabled = true;
+        }
+        Tools.ShowPanel(panel);
+        if (!_toolsPopup.IsOpen) ShowTools();
+    }
+
+    private void OnToolsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !_toolsPopup.IsOpen) return;
+        HideTools();
+        e.Handled = true;
     }
 
     internal void HideTools()

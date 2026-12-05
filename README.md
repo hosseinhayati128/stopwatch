@@ -53,7 +53,11 @@ Stopwatch Overlay places customizable timers on top of all your windows — incl
 
 ![Luffy running, jumping onto a ledge, and landing](design/desktop-pet/luffy/run-jump.gif)
 
-Click Luffy to take control, or press **Win+F2** and then **4**. Use **← / →** to run and **↓** to drop through a ledge. Tap **↑** for a small hop, or hold it longer to jump higher. Right-click Luffy and choose **Movement keys** to switch to WASD, where **W** controls jump height the same way. Click elsewhere or press **Esc** to leave play.
+Press **Win+F4**, release it, then press **O** to show or hide Luffy.
+
+Press **Win+F4 → S** to open Luffy’s stopwatch or **Win+F4 → T** to open his todo list. Repeat the shortcut to close its panel.
+
+Click Luffy to take control, or press **Win+F4** and then **G**. Use **← / →** to run and **↓** to drop through a ledge. Tap **↑** for a small hop, or hold it longer to jump higher. Right-click Luffy and choose **Movement keys** to switch to WASD, where **W** controls jump height the same way. Press **Win+F4 → G** again, click elsewhere, or press **Esc** to leave play.
 
 On Ubuntu Wayland, click Luffy or choose **Control Luffy**, then share the monitor Luffy is on when the system asks. For play without screen sharing, right-click and choose **Control Luffy (floor only)**; that mode does not detect desktop ledges. This lets Luffy jump onto visible window tops, menu borders, and other horizontal edges. Sharing ends when you leave play. The Wayland feature uses Ubuntu's `python3-gi`, `gir1.2-gstreamer-1.0`, `gir1.2-gst-plugins-base-1.0`, `gstreamer1.0-plugins-base`, and `gstreamer1.0-pipewire` packages. On X11, desktop ledges are available through the usual **Control Luffy** action.
 

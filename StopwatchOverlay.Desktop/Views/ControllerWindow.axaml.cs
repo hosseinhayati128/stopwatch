@@ -35,7 +35,9 @@ public partial class ControllerWindow : Window
     private SettingsWindow? _settingsWindow;
     private ShortcutsWindow? _shortcutsWindow;
     private Window? _commandHintWindow;
-    private bool _isNoteCommandModeActive;
+    private ShortcutAction _activeCommandLeader;
+    private bool _petShortcutConflict;
+    private DesktopPetWindow? _petControlledAtShortcut;
     private DispatcherTimer? _commandModeTimer;
     private bool _isCommandModeActive;
     private string? _windowsShortcutError;
@@ -212,14 +214,20 @@ public partial class ControllerWindow : Window
             var leader = _settings.LeaderShortcut ?? AppSettings.DefaultLeaderShortcut();
             PlatformServices.HotKey.RegisterHotKey(ShortcutAction.CommandLeader, leader.Modifiers, leader.VirtualKey);
 
-            if (_settings.Shortcuts.TryGetValue(ShortcutAction.ShowActiveOverlay, out var overlaySc) && overlaySc != null)
+            _settings.Shortcuts.TryGetValue(ShortcutAction.ShowActiveOverlay, out var overlaySc);
+            _settings.Shortcuts.TryGetValue(ShortcutAction.OpenController, out var ctrlSc);
+            if (overlaySc != null)
             {
                 PlatformServices.HotKey.RegisterHotKey(ShortcutAction.ShowActiveOverlay, overlaySc.Modifiers, overlaySc.VirtualKey);
             }
-            if (_settings.Shortcuts.TryGetValue(ShortcutAction.OpenController, out var ctrlSc) && ctrlSc != null)
+            if (ctrlSc != null)
             {
                 PlatformServices.HotKey.RegisterHotKey(ShortcutAction.OpenController, ctrlSc.Modifiers, ctrlSc.VirtualKey);
             }
+            var petLeader = AppSettings.PetLeaderShortcut;
+            _petShortcutConflict = petLeader == leader || petLeader == noteLeader || petLeader == overlaySc || petLeader == ctrlSc;
+            if (!_petShortcutConflict)
+                PlatformServices.HotKey.RegisterHotKey(ShortcutAction.PetCommandLeader, petLeader.Modifiers, petLeader.VirtualKey);
             if (_windowsShortcutError != null)
             {
                 _windowsShortcutError = null;
@@ -253,8 +261,13 @@ public partial class ControllerWindow : Window
                     if (_isCommandModeActive) ExitShortcutCommandMode();
                     EnterShortcutCommandMode(noteMode: true);
                     break;
+                case ShortcutAction.PetCommandLeader:
+                    if (_isCommandModeActive) ExitShortcutCommandMode();
+                    _petControlledAtShortcut = _desktopPet is { IsKeyboardControlled: true } pet ? pet : null;
+                    ShowCommandHint(ShortcutAction.PetCommandLeader, NoteCommandHintWindow.CreatePetHint(_settings), 2);
+                    break;
                 case ShortcutAction.CommandLeader:
-                    if (_isCommandModeActive && !_isNoteCommandModeActive)
+                    if (_isCommandModeActive && _activeCommandLeader == ShortcutAction.CommandLeader)
                     {
                         AdvanceTimerCommandHint();
                     }
@@ -270,32 +283,34 @@ public partial class ControllerWindow : Window
 
     private void EnterShortcutCommandMode(bool noteMode = false)
     {
+        var leader = noteMode ? ShortcutAction.NoteCommandLeader : ShortcutAction.CommandLeader;
+        var hint = noteMode ? (Window)new NoteCommandHintWindow(_settings.NoteCommandModeKeys, _settings)
+            : new ShortcutCommandHintWindow(_settings.CommandModeKeys, _settings, _timerManager.Active?.DisplayName);
+        ShowCommandHint(leader, hint, noteMode ? 5 : 2);
+    }
+
+    private void ShowCommandHint(ShortcutAction leader, Window hint, double timeout)
+    {
         _isCommandModeActive = true;
-        _isNoteCommandModeActive = noteMode;
+        _activeCommandLeader = leader;
         PlatformServices.HotKey.IsInCommandMode = true;
 
-        if (_commandHintWindow == null)
+        _commandHintWindow = hint;
+        if (OperatingSystem.IsWindows()) hint.ShowActivated = false;
+        if (PlatformServices.HotKey is PortalHotKeyService)
         {
-            _commandHintWindow = noteMode ? new NoteCommandHintWindow(_settings.NoteCommandModeKeys, _settings)
-                : new ShortcutCommandHintWindow(_settings.CommandModeKeys, _settings, _timerManager.Active?.DisplayName);
-            var hint = _commandHintWindow;
-            if (OperatingSystem.IsWindows()) hint.ShowActivated = false;
-            if (PlatformServices.HotKey is PortalHotKeyService)
-            {
-                hint.AddHandler(KeyDownEvent, OnPortalCommandKeyDown, RoutingStrategies.Tunnel);
-                // Wayland follow-up keys are local input: the hint must own Avalonia keyboard focus.
-                hint.Activated += (_, _) => { if (hint.IsVisible) hint.Focus(); };
-            }
-            hint.Show();
-            if (OperatingSystem.IsWindows()) ShortcutWindowPresentation.BringForward(hint, activate: false);
-            if (PlatformServices.HotKey is PortalHotKeyService)
-            {
-                hint.Activate();
-                hint.Focus();
-            }
+            hint.AddHandler(KeyDownEvent, OnPortalCommandKeyDown, RoutingStrategies.Tunnel);
+            // Wayland follow-up keys are local input: the hint must own Avalonia keyboard focus.
+            hint.Activated += (_, _) => { if (hint.IsVisible) hint.Focus(); };
+        }
+        hint.Show();
+        if (OperatingSystem.IsWindows()) ShortcutWindowPresentation.BringForward(hint, activate: false);
+        if (PlatformServices.HotKey is PortalHotKeyService)
+        {
+            hint.Activate();
+            hint.Focus();
         }
 
-        double timeout = noteMode ? 5.0 : 2.0;
         if (_commandModeTimer == null)
         {
             _commandModeTimer = new DispatcherTimer
@@ -335,6 +350,7 @@ public partial class ControllerWindow : Window
     private void ExitShortcutCommandMode()
     {
         _isCommandModeActive = false;
+        _petControlledAtShortcut = null;
         PlatformServices.HotKey.IsInCommandMode = false;
         _commandModeTimer?.Stop();
 
@@ -357,7 +373,30 @@ public partial class ControllerWindow : Window
                 return;
             }
 
-            if (_isNoteCommandModeActive)
+            if (_activeCommandLeader == ShortcutAction.PetCommandLeader)
+            {
+                var controlledPet = _petControlledAtShortcut;
+                ExitShortcutCommandMode();
+                if (vk == ShortcutCommandMap.VK_KEY_O) ToggleDesktopPet();
+                else if (vk == ShortcutCommandMap.VK_KEY_S) ToggleDesktopPetPanel(PetToolPanel.Stopwatch);
+                else if (vk == ShortcutCommandMap.VK_KEY_T) ToggleDesktopPetPanel(PetToolPanel.Todos);
+                else if (vk == ShortcutCommandMap.VK_KEY_G)
+                {
+                    if (controlledPet != null && controlledPet == _desktopPet)
+                    {
+                        // The Wayland hint may have already ended play by taking focus.
+                        controlledPet.StopKeyboardControl();
+                    }
+                    else
+                    {
+                        if (_desktopPet == null) SetDesktopPetVisible(true);
+                        _desktopPet?.ToggleKeyboardControl();
+                    }
+                }
+                return;
+            }
+
+            if (_activeCommandLeader == ShortcutAction.NoteCommandLeader)
             {
                 var noteAction = ResolveNoteCommand(vk);
                 if (noteAction == 0 && vk == ShortcutCommandMap.VK_SPACE)
@@ -423,7 +462,7 @@ public partial class ControllerWindow : Window
                     || action is ShortcutAction.OpenController or ShortcutAction.OpenDashboard or ShortcutAction.NewTimer
                     or ShortcutAction.RenameTimer or ShortcutAction.EditTimer or ShortcutAction.AddRecord
                     or ShortcutAction.CloseTimer or ShortcutAction.ShowAllClocks or ShortcutAction.PeriodicReview
-                    or ShortcutAction.SyncActivityWatch or ShortcutAction.ControlDesktopPet)
+                    or ShortcutAction.SyncActivityWatch)
                 {
                     ExitShortcutCommandMode();
                 }
@@ -513,10 +552,6 @@ public partial class ControllerWindow : Window
                 break;
             case ShortcutAction.ToggleActiveClocks:
                 ToggleActiveClocksShelf();
-                break;
-            case ShortcutAction.ControlDesktopPet:
-                if (_desktopPet == null) SetDesktopPetVisible(true);
-                _desktopPet?.ToggleKeyboardControl();
                 break;
             case ShortcutAction.ToggleCombinedOverlay:
                 ToggleCombinedOverlay();
@@ -1440,7 +1475,9 @@ public partial class ControllerWindow : Window
                 _settings.CommandModeKeys,
                 _settings.NoteCommandModeKeys);
             _shortcutsWindow.ApplyNavigatorLayout(_settings.ThemeMode);
-            if (PlatformServices.HotKey is PortalHotKeyService portal)
+            if (_petShortcutConflict)
+                _shortcutsWindow.SetRegistrationStatus("Win+F4 is assigned to another shortcut. Free it to enable Luffy’s shortcuts.");
+            else if (PlatformServices.HotKey is PortalHotKeyService portal)
                 _shortcutsWindow.SetRegistrationStatus(portal.RegistrationStatus);
             else if (_windowsShortcutError != null)
                 _shortcutsWindow.SetRegistrationStatus(_windowsShortcutError);

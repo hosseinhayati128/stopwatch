@@ -58,7 +58,6 @@ public partial class ShortcutsWindow : Window
         (ShortcutAction.NextSeparatedOverlay, "Switch focus between separated overlays and herd"),
         (ShortcutAction.ShowAllClocks, "Show all clocks to choose directly"),
         (ShortcutAction.ToggleActiveClocks, "Show running clocks bar under overlay"),
-        (ShortcutAction.ControlDesktopPet, "Start or stop keyboard control of Luffy"),
     ];
 
     private static readonly (NoteCommandAction Action, string Description)[] WinF3Actions =
@@ -683,7 +682,8 @@ public partial class ShortcutsWindow : Window
 
     private void Save_Click(object? sender, RoutedEventArgs e)
     {
-        var globalBindings = new[] { _pendingLeader, _pendingNoteLeader, _pendingShowActiveOverlay, _pendingOpenController };
+        var globalBindings = new[] { _pendingLeader, _pendingNoteLeader, _pendingShowActiveOverlay, _pendingOpenController,
+            AppSettings.PetLeaderShortcut };
         var duplicate = globalBindings.Where(binding => binding.VirtualKey != 0)
             .GroupBy(binding => (binding.Modifiers, binding.VirtualKey))
             .FirstOrDefault(group => group.Count() > 1);

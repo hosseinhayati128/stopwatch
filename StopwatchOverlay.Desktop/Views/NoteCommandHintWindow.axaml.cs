@@ -15,14 +15,39 @@ public partial class NoteCommandHintWindow : Window
     private readonly Border _frame;
     private readonly Grid _body, _layout;
     private readonly LayoutTransformControl _scaled;
+    private readonly double _preferredWidth;
 
     public NoteCommandHintWindow() : this(null) { }
     public NoteCommandHintWindow(IReadOnlyDictionary<NoteCommandAction, uint>? keys) : this(keys, null) { }
 
     internal NoteCommandHintWindow(IReadOnlyDictionary<NoteCommandAction, uint>? keys, AppSettings? settings)
+        : this("Note Commands", settings?.NoteLeaderShortcut ?? AppSettings.DefaultNoteLeaderShortcut(), settings,
+            NoteRows(keys ?? AppSettings.DefaultNoteCommandModeKeys()), 620)
+    { }
+
+    internal static Window CreatePetHint(AppSettings settings) =>
+        new NoteCommandHintWindow("Luffy Commands", AppSettings.PetLeaderShortcut, settings,
+            [("Visibility", ShortcutCommandMap.VK_KEY_O, "Show or hide Luffy"),
+             ("Game", ShortcutCommandMap.VK_KEY_G, "Toggle game mode"),
+             ("Stopwatch", ShortcutCommandMap.VK_KEY_S, "Open Luffy’s stopwatch"),
+             ("Todos", ShortcutCommandMap.VK_KEY_T, "Open Luffy’s todo list")], 310);
+
+    private static IEnumerable<(string Id, uint Key, string Label)> NoteRows(IReadOnlyDictionary<NoteCommandAction, uint> keys)
+    {
+        foreach (var (action, label) in new[] { (NoteCommandAction.AddTodo, "Add Todo"), (NoteCommandAction.AddNote, "Quick note"),
+            (NoteCommandAction.AddReminder, "Add reminder"), (NoteCommandAction.ViewNotes, "View notes"),
+            (NoteCommandAction.ToggleTodoOverlay, "Show / hide todos") })
+            if (keys.TryGetValue(action, out uint key) && key != 0) yield return (action.ToString(), key, label);
+        if (!keys.Values.Contains(ShortcutCommandMap.VK_SPACE))
+            yield return ("Space", ShortcutCommandMap.VK_SPACE, "Expand / collapse");
+    }
+
+    private NoteCommandHintWindow(string heading, Shortcut shortcut, AppSettings? settings,
+        IEnumerable<(string Id, uint Key, string Label)> commands, double preferredWidth)
     {
         InitializeComponent();
-        keys ??= AppSettings.DefaultNoteCommandModeKeys();
+        Title = heading;
+        _preferredWidth = preferredWidth;
         _scale = AppUiScale.Normalize(settings?.UiScalePercent ?? AppUiScale.DefaultPercent) / 100;
         bool nika = AppThemeCatalog.Normalize(settings?.ThemeMode) == AppThemeCatalog.Nika;
         IBrush Color(string resource, string color, string fallback) => !nika && this.TryFindResource(resource, out var value) && value is IBrush brush
@@ -45,25 +70,22 @@ public partial class NoteCommandHintWindow : Window
             return new Border { Background=dark && nika?ink:badgeFill, BorderBrush=gold, BorderThickness=new(1),
                 CornerRadius=new(3),Padding=new(4,1),Child=label };
         }
-        var title=Text("Note Commands",18); title.FontWeight=FontWeight.Bold;
+        var title=Text(heading,18); title.FontWeight=FontWeight.Bold;
         if(nika)title.FontFamily=StopwatchTypography.Resolve("navigator-bold").NameFont;
-        var leader=Badge((settings?.NoteLeaderShortcut??AppSettings.DefaultNoteLeaderShortcut()).Format().Replace("+"," + "),true);
+        var leader=Badge(shortcut.Format().Replace("+"," + "),true);
         leader.VerticalAlignment=VerticalAlignment.Top;
         var header=new Grid {ColumnDefinitions=new("*,Auto"),Margin=new(0,0,0,7),Children={title,leader}};
         Grid.SetColumn(leader,1);
         _body=new Grid();
-        void Add(string id,uint key,string label)
+        bool spaceFallback = false;
+        foreach (var (id, key, label) in commands)
         {
             var badge=Badge(Shortcut.FormatKeyName(key));badge.MinWidth=44;
             var text=Text(label);
             var row=new Grid {Name="NoteCommandRow"+id,ColumnDefinitions=new("Auto,8,*"),MinHeight=21,Children={badge,text}};
             Grid.SetColumn(text,2);_body.Children.Add(row);
+            spaceFallback |= id == "Space";
         }
-        foreach(var (action,label) in new[]{(NoteCommandAction.AddTodo,"Add Todo"),(NoteCommandAction.AddNote,"Quick note"),
-            (NoteCommandAction.AddReminder,"Add reminder"),(NoteCommandAction.ViewNotes,"View notes"),(NoteCommandAction.ToggleTodoOverlay,"Show / hide todos")})
-            if(keys.TryGetValue(action,out uint key) && key!=0)Add(action.ToString(),key,label);
-        bool spaceFallback=!keys.Values.Contains(ShortcutCommandMap.VK_SPACE);
-        if(spaceFallback)Add("Space",ShortcutCommandMap.VK_SPACE,"Expand / collapse");
         var help=Text(spaceFallback?"Space expands / collapses Todos":"Press a key to select",11,muted);
         var escape=Text("Esc cancels",11,muted);
         var footer=new Grid {ColumnDefinitions=new("*,Auto"),Margin=new(0,7,0,0),Children={help,escape}};Grid.SetColumn(escape,1);
@@ -80,7 +102,7 @@ public partial class NoteCommandHintWindow : Window
         var screen=Screens.ScreenFromVisual(this)??Screens.Primary;
         double availableWidth=screen==null?1920:screen.WorkingArea.Width/screen.Scaling-48;
         double availableHeight=screen==null?1080:screen.WorkingArea.Height/screen.Scaling-48;
-        double width=Math.Min(620,availableWidth/_scale);
+        double width=Math.Min(_preferredWidth,availableWidth/_scale);
         int columns=Math.Clamp((int)(width/190),1,3);
         _body.ColumnDefinitions=new(string.Join(",12,",Enumerable.Repeat("*",columns)));
         _body.RowDefinitions=new(string.Join(",4,",Enumerable.Repeat("Auto",Math.Max(1,(_body.Children.Count+columns-1)/columns))));

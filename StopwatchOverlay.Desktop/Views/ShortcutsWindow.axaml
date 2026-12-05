@@ -17,6 +17,16 @@
                 
                 <!-- Header -->
                 <StackPanel Grid.Row="0" Margin="0,0,0,14" Spacing="6" HorizontalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="Win+F4 → O  Show or hide Luffy" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <TextBlock Text="Win+F4 → G  Toggle Luffy’s game mode" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <TextBlock Text="Win+F4 → S  Open Luffy’s stopwatch" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <TextBlock Text="Win+F4 → T  Open Luffy’s todo list" FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </StackPanel>
                     <TextBlock x:Name="PortalRegistrationText" IsVisible="False" TextWrapping="Wrap" FontSize="12" MaxWidth="440" />
                     <TextBlock Classes="heading" Text="Keyboard Shortcuts" HorizontalAlignment="Center" />
                     <TextBlock Text="Configure global leader shortcuts and custom command mode keys."

@@ -60,8 +60,7 @@ public partial class ShortcutsWindow
         var overlays=Group("Overlay & navigation","Find a clock or change what is visible",
             (ShortcutAction.ToggleOverlay,"Show / hide overlay"),(ShortcutAction.NextTimer,"Next timer"),(ShortcutAction.OpenController,"Open controller"),
             (ShortcutAction.ShowAllClocks,"Choose a clock"),(ShortcutAction.ToggleActiveClocks,"Running clocks"),
-            (ShortcutAction.SeparateOverlay,"Separate overlay"),(ShortcutAction.MergeOverlay,"Merge overlay"),(ShortcutAction.NextSeparatedOverlay,"Next overlay"),
-            (ShortcutAction.ControlDesktopPet,"Control Luffy"));
+            (ShortcutAction.SeparateOverlay,"Separate overlay"),(ShortcutAction.MergeOverlay,"Merge overlay"),(ShortcutAction.NextSeparatedOverlay,"Next overlay"));
         var timerGrid=new Grid{Children={timer,projects,overlays}};
         var noteHeading=Text("Notes & Todos",19);noteHeading.Margin=new(0,0,0,7);
         var noteList=new StackPanel{Spacing=2,Children={noteHeading}};
