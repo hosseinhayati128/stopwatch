@@ -98,7 +98,12 @@ internal sealed partial class WindowsPetPlatforms
                 left = coveredTo;
                 continue;
             }
-            if (visibleTo - left >= 8) result.Add(new DesktopPetPlatform(left, visibleTo, rect.Y));
+            if (visibleTo - left >= 8)
+                result.Add(new DesktopPetPlatform(left, visibleTo, rect.Y)
+                {
+                    LeftCorner = left == rect.X && left > area.X,
+                    RightCorner = visibleTo == rect.Right && visibleTo < area.Right
+                });
             left = visibleTo;
         }
     }

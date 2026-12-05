@@ -120,6 +120,69 @@ internal static class DesktopPetControlChecks
         Require(stride.SetEquals(Enumerable.Range(0, 8)), "Running must use both full half-strides.");
     }
 
+    internal static void RunLedgeGrab()
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
+        var petType = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetWindow", true)!;
+        var pet = (Window)Activator.CreateInstance(petType, Internal, null, [null, 100], null)!;
+        try
+        {
+            var poses = (Array)petType.GetField("_ledgePoses", Internal)!.GetValue(pet)!;
+            Require(poses.Length == 6, "The live pack must load all six ledge poses.");
+            var anchor = poses.GetType().GetElementType()!.GetProperty("Anchor")!;
+            var step = type.GetMethod("Step", Internal)!;
+            var position = type.GetProperty("Position", Internal)!;
+            var surface = type.GetProperty("Surface", Internal)!;
+            var grabbing = type.GetProperty("IsGrabbing", Internal)!;
+            var pose = type.GetProperty("Pose", Internal)!;
+            var area = new PixelRect(0, 0, 640, 640);
+
+            foreach (int direction in new[] { -1, 1 })
+            foreach (string outcome in new[] { "climb", "drop", "disappear" })
+            {
+                int corner = direction > 0 ? 330 : 310;
+                const int top = 410, side = 96;
+                var ledges = direction > 0 ? PlatformArray((corner, 530, top)) : PlatformArray((110, corner, top));
+                object body = Activator.CreateInstance(type, Internal, null,
+                    [area, side, 1d, new PixelPoint(direction > 0 ? 250 : 294, 544)], null)!;
+                type.GetProperty("LedgePoses", Internal)!.SetValue(body, poses);
+                PixelPoint At() => (PixelPoint)position.GetValue(body)!;
+                bool Holding() => (bool)grabbing.GetValue(body)!;
+                void Tick(int toward = 0, bool jump = false, bool drop = false, Array? geometry = null) =>
+                    step.Invoke(body, [1d / 60, toward, jump, true, drop, geometry ?? ledges]);
+
+                int approachY = top - (int)Math.Round(((Point)anchor.GetValue(poses.GetValue(0))!).Y * side);
+                for (int tick = 0; tick < 110 && !Holding(); tick++)
+                {
+                    var y = At().Y;
+                    Tick(toward: tick > 35 && y >= approachY - 5 && y <= approachY + 6 ? direction : 0, jump: tick == 0);
+                }
+                Require(Holding(), $"A descending near miss toward the {(direction > 0 ? "right" : "left")} corner must catch.");
+                var frames = new HashSet<int>();
+                for (int tick = 0; tick < 120 && Holding(); tick++)
+                {
+                    var (clip, frame) = ((string?, int))pose.GetValue(body)!;
+                    var point = (Point)anchor.GetValue(poses.GetValue(frame))!;
+                    var origin = At();
+                    double x = direction > 0 ? point.X : 1 - point.X;
+                    Require(clip == "control_grab_" && Math.Abs(origin.X + x * side - corner) <= .51 &&
+                        Math.Abs(origin.Y + point.Y * side - top) <= .51,
+                        "The exported pose must stay registered to the corner in screen coordinates.");
+                    frames.Add(frame);
+                    Tick(drop: outcome == "drop", geometry: outcome == "disappear" ? PlatformArray() : ledges);
+                }
+                Require(!Holding(), "The grip must end within the authored animation time.");
+                if (outcome == "climb")
+                    Require(frames.Count == poses.Length && surface.GetValue(body)!.ToString() == "Platform" && At().Y == top - side,
+                        "Climbing must finish with feet at the actual ledge height.");
+                else
+                    Require(frames.Count == 1 && surface.GetValue(body)!.ToString() == "Air",
+                        "Dropping or removing the ledge must release the grip.");
+            }
+        }
+        finally { pet.Close(); }
+    }
+
     private static Array PlatformArray(params (int Left, int Right, int Top)[] ledges)
     {
         var type = Desktop.GetType("StopwatchOverlay.Desktop.Platform.DesktopPetPlatform", throwOnError: true)!;

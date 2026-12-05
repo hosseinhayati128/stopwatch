@@ -3,7 +3,6 @@ using Avalonia;
 
 namespace StopwatchOverlay.Desktop.Platform;
 
-// The first row is the reference just above the landing line. It may contain a sandal.
 internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPixels)
 {
     private long _lastSample;
@@ -21,8 +20,9 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
         _edges.Clear();
         int reach = (int)Math.Ceiling(96 * scale);
         int feet = position.Y + side;
-        var region = area.Intersect(new PixelRect(position.X + side / 2 - reach, feet - 1,
-            2 * reach, (int)Math.Ceiling(150 * scale)));
+        // Include the area by the hands so a missed jump can catch a ledge above the feet.
+        var region = area.Intersect(new PixelRect(position.X + side / 2 - reach, feet - side,
+            2 * reach, side + (int)Math.Ceiling(150 * scale)));
         int minRun = Math.Max(12, (int)Math.Ceiling(18 * scale));
         if (region.Height < 2 || region.Width < minRun) return _edges;
         if (_pixels.Length < region.Width * region.Height) _pixels = new int[region.Width * region.Height];
@@ -36,6 +36,11 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
             // A new segment entirely under the pet can be the bottom of his own sprite.
             _edges.RemoveAll(e => e.Top == feet && e.Left >= position.X && e.Right <= position.X + side &&
                 !confirmed.Any(p => p.Left < e.Right && e.Left < p.Right));
+            for (int i = 0; i < _edges.Count; i++)
+            {
+                var edge = _edges[i];
+                _edges[i] = edge with { LeftCorner = edge.Left > region.X, RightCorner = edge.Right < region.Right };
+            }
         }
         return _edges;
     }
@@ -43,7 +48,8 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
     private List<DesktopPetPlatform> ConfirmContactRow(PixelRect region, int feet, int petLeft, int petRight)
     {
         var confirmed = new List<DesktopPetPlatform>();
-        if (region.Y != feet - 1 || region.Y < _lastRegion.Y || feet >= _lastRegion.Bottom) return confirmed;
+        if (feet <= region.Y || feet >= region.Bottom || feet <= _lastRegion.Y || feet >= _lastRegion.Bottom)
+            return confirmed;
         // The last unobstructed sample tells us what was behind the sandals. Bridge a covered
         // section only between pixels that still show both original sides of this exact edge.
         foreach (var edge in _previous)
@@ -52,10 +58,11 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
             int left = Math.Max(edge.Left, Math.Max(region.X, _lastRegion.X));
             int right = Math.Min(edge.Right, Math.Min(region.Right, _lastRegion.Right));
             int first = right, last = left - 1;
-            int origin = (region.Y - _lastRegion.Y) * _lastRegion.Width - _lastRegion.X;
+            int origin = (feet - 1 - _lastRegion.Y) * _lastRegion.Width - _lastRegion.X;
+            int row = (feet - 1 - region.Y) * region.Width - region.X;
             for (int x = left; x < right; x++)
             {
-                int i = x - region.X, old = x + origin;
+                int i = x + row, old = x + origin;
                 if (Math.Abs(ColorStep(_pixels[i], _lastPixels[old])) > 4 ||
                     Math.Abs(ColorStep(_pixels[i + region.Width], _lastPixels[old + _lastRegion.Width])) > 4) continue;
                 first = Math.Min(first, x);
@@ -65,7 +72,7 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
             confirmed.Add(new DesktopPetPlatform(first, last + 1, feet));
             for (int x = Math.Max(first + 1, petLeft); x < Math.Min(last, petRight); x++)
             {
-                int i = x - region.X, old = x + origin;
+                int i = x + row, old = x + origin;
                 if (Math.Abs(ColorStep(_pixels[i + region.Width], _lastPixels[old + _lastRegion.Width])) <= 4)
                     _pixels[i] = _lastPixels[old];
             }

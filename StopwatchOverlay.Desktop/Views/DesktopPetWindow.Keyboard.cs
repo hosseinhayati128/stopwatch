@@ -54,6 +54,7 @@ internal sealed partial class DesktopPetWindow
     private CancellationTokenSource? _monitorRequest;
     private readonly List<DesktopPetPlatform> _movementLedges = [];
     private int _footAnchor;
+    private DesktopPetMovement.LedgePose[] _ledgePoses = [];
     private readonly Dictionary<PixelRect, int> _soleRows = [];
     private bool _feetAligned, _savedFeetAligned;
 
@@ -67,6 +68,15 @@ internal sealed partial class DesktopPetWindow
     private void InitializeKeyboardControl(Grid surface, SpritePack pack)
     {
         _footAnchor = pack.Anchor is [_, var y] ? y : (int)Math.Round(pack.FrameSize[1] * .88);
+        if (_animations.TryGetValue("control_grab_right", out var grab) &&
+            _animations.TryGetValue("control_grab_left", out var leftGrab) &&
+            leftGrab.Frames.Length == grab.Frames.Length &&
+            grab.Frames.All(frame => frame.LedgeAnchor is [_, _] && frame.DurationMs >= 50))
+        {
+            _ledgePoses = grab.Frames.Select(frame => new DesktopPetMovement.LedgePose(
+                new Point(frame.LedgeAnchor![0] / (double)pack.FrameSize[0], frame.LedgeAnchor[1] / (double)pack.FrameSize[1]),
+                frame.DurationMs / 1000d)).ToArray();
+        }
         surface.Children.Add(_controlIndicator);
         _movementTimer.Tick += (_, _) => StepKeyboardControl();
         Deactivated += OnPetControlDeactivated;
@@ -331,7 +341,7 @@ internal sealed partial class DesktopPetWindow
             var origin = this.PointToScreen(default);
             _clientOffset = origin - Position;
             _clientSide = Math.Max(1, this.PointToScreen(new Point(0, ClientSize.Height)).Y - origin.Y);
-            _movement = new DesktopPetMovement(screen.WorkingArea, _clientSide, screen.Scaling, origin);
+            _movement = new DesktopPetMovement(screen.WorkingArea, _clientSide, screen.Scaling, origin) { LedgePoses = _ledgePoses };
             AlignVisibleFeet();
             HideTools();
         }
@@ -367,6 +377,12 @@ internal sealed partial class DesktopPetWindow
     private void AlignVisibleFeet()
     {
         if (_sprite.Source is not CroppedBitmap frame) return;
+        if (_movement?.IsGrabbing == true && _animationName.StartsWith("control_grab_", StringComparison.Ordinal))
+        {
+            _movementOffset.Y = 0;
+            _sprite.RenderTransform = _movementOffset;
+            return;
+        }
         var cell = frame.SourceRect;
         int sole = _footAnchor;
         // Register planted poses to the actual sole. Airborne and event poses keep their authored lift.

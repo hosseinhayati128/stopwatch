@@ -5,7 +5,7 @@ namespace StopwatchOverlay.Desktop.Views;
 
 internal enum DesktopPetSurface { Air, Floor, Platform }
 
-internal sealed class DesktopPetMovement
+internal sealed partial class DesktopPetMovement
 {
     private readonly double _radius, _left, _right, _top, _bottom, _scale;
     private double _x, _y, _velocityY;
@@ -37,6 +37,7 @@ internal sealed class DesktopPetMovement
     {
         get
         {
+            if (_grip != null) return ("control_grab_", _gripFrame);
             if (_gather > 0) return (_airPose switch {
                 AirPose.Vertical => "control_vertical", AirPose.Drop => "control_drop", _ => "control_jump_"
             }, 0);
@@ -68,6 +69,11 @@ internal sealed class DesktopPetMovement
     {
         const double walk = 255, takeoff = 790, gravity = 1450, maxFall = 900;
         dt = Math.Clamp(dt, 0, .05);
+        if (_grip != null)
+        {
+            StepLedgeGrab(dt, drop, platforms);
+            return;
+        }
         // A new press in midair also means the original press was released between ticks.
         if (!jumpHeld || jump) _sustainJump = false;
         double oldX = _x;
@@ -152,6 +158,7 @@ internal sealed class DesktopPetMovement
 
         if (nextY > _y)
         {
+            if (TryGrabLedge(horizontal, drop, nextY, platforms)) return;
             double landing = _bottom;
             double reach = _airPose == AirPose.Running ? 0 : Math.Max(0, _velocityY * .13);
             foreach (var platform in platforms)

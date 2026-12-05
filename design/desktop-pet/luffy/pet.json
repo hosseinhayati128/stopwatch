@@ -12,6 +12,28 @@
   ],
   "activity_rotations": {"working": {"clips": ["beetle", "stolen_bite", "pirate_flag", "island_song", "fishing", "ninja"], "rare": ["chopsticks", "barrel"], "first_ms": [18000, 24000], "interval_ms": [30000, 45000], "rare_interval_ms": 300000, "rest_poses": ["working", "watch_seated"]}},
   "animations": {
+    "control_grab_right": {
+      "loop": false,
+      "frames": [
+        {"x": 3072, "y": 6400, "duration_ms": 90, "ledge_anchor": [210, 84]},
+        {"x": 3584, "y": 6400, "duration_ms": 250, "ledge_anchor": [202, 80]},
+        {"x": 4096, "y": 6400, "duration_ms": 130, "ledge_anchor": [199, 98]},
+        {"x": 0, "y": 6656, "duration_ms": 120, "ledge_anchor": [138, 192]},
+        {"x": 512, "y": 6656, "duration_ms": 110, "ledge_anchor": [101, 226]},
+        {"x": 1024, "y": 6656, "duration_ms": 125, "ledge_anchor": [81, 226]}
+      ]
+    },
+    "control_grab_left": {
+      "loop": false,
+      "frames": [
+        {"x": 3328, "y": 6400, "duration_ms": 90, "ledge_anchor": [46, 84]},
+        {"x": 3840, "y": 6400, "duration_ms": 250, "ledge_anchor": [54, 80]},
+        {"x": 4352, "y": 6400, "duration_ms": 130, "ledge_anchor": [57, 98]},
+        {"x": 256, "y": 6656, "duration_ms": 120, "ledge_anchor": [118, 192]},
+        {"x": 768, "y": 6656, "duration_ms": 110, "ledge_anchor": [155, 226]},
+        {"x": 1280, "y": 6656, "duration_ms": 125, "ledge_anchor": [175, 226]}
+      ]
+    },
     "control_vertical": {
       "loop": false,
       "frames": [

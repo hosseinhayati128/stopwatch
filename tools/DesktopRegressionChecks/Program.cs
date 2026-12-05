@@ -47,6 +47,7 @@ if (args.Contains("--desktop-pet"))
     { Source = new Uri("avares://StopwatchOverlay.Desktop/Styles/AppStyles.axaml") });
     Check("Luffy position, animation, timer commands, and todo completion", DesktopPetChecks.Run);
     Check("Luffy keyboard movement and platform contacts", DesktopPetControlChecks.RunMovement);
+    Check("Luffy catches, climbs and releases desktop ledges", DesktopPetControlChecks.RunLedgeGrab);
     Check("Luffy tap, partial and full jump heights", DesktopPetControlChecks.RunJumpHeights);
     Check("Luffy lands on a painted divider and drops to a panel", DesktopPetControlChecks.RunPaintedEdges);
     Check("Wayland control defaults to monitor sharing and preserves cancellation", DesktopPetControlChecks.RunWaylandControlEntry);

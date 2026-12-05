@@ -40,7 +40,7 @@ internal sealed partial class DesktopPetWindow : Window
         int PlaceAfterStillMs = 0, string[]? Greetings = null, Dictionary<string, ActivityRotation>? ActivityRotations = null,
         int[]? Anchor = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
-    private sealed record SpriteFrame(int X, int Y, int DurationMs);
+    private sealed record SpriteFrame(int X, int Y, int DurationMs, int[]? LedgeAnchor = null);
     private sealed record LookFrame(int X, int Y);
 
     [StructLayout(LayoutKind.Sequential)]
