@@ -151,13 +151,13 @@ public partial class ControllerWindow
             AddAction("Control Luffy", () => { if (_desktopPet is { IsKeyboardControlled: false } pet) pet.ToggleKeyboardControl(); });
             if (DesktopPetWindow.UsesWayland && _desktopPet is { } waylandPet)
             {
-                var ledges = new MenuItem
+                var floorOnly = new MenuItem
                 {
-                    Header = "Control Luffy with desktop ledges",
+                    Header = "Control Luffy (floor only)",
                     IsEnabled = !waylandPet.IsChoosingLedgeMonitor,
                 };
-                ledges.Click += async (_, _) => await waylandPet.ControlWithDesktopLedgesAsync();
-                menu.Items.Add(ledges);
+                floorOnly.Click += (_, _) => waylandPet.ToggleKeyboardControlCore();
+                menu.Items.Add(floorOnly);
             }
         }
         var movementKeys = new MenuItem { Header = "Movement keys" };

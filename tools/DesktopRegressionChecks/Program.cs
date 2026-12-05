@@ -49,6 +49,7 @@ if (args.Contains("--desktop-pet"))
     Check("Luffy keyboard movement and platform contacts", DesktopPetControlChecks.RunMovement);
     Check("Luffy tap, partial and full jump heights", DesktopPetControlChecks.RunJumpHeights);
     Check("Luffy lands on a painted divider and drops to a panel", DesktopPetControlChecks.RunPaintedEdges);
+    Check("Wayland control defaults to monitor sharing and preserves cancellation", DesktopPetControlChecks.RunWaylandControlEntry);
     Check("Luffy reads shared-monitor pixels at the desktop edge coordinates", DesktopPetControlChecks.RunSharedMonitorPixels);
     Check("Luffy's rendered soles meet the physical edge", DesktopPetControlChecks.RunSoleAlignment);
     Check("Luffy plays both strides and each jump phase on contact", DesktopPetControlChecks.RunLocomotionPlayback);

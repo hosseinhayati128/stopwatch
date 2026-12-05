@@ -165,6 +165,36 @@ internal static class DesktopPetControlChecks
         }
     }
 
+    internal static void RunWaylandControlEntry()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string? previous = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetWindow", true)!;
+        var pet = (Window)Activator.CreateInstance(type, Internal, null, [null, 100], null)!;
+        using var request = new CancellationTokenSource();
+        try
+        {
+            pet.Show(); ClockOverlayChecks.Pump(180);
+            Environment.SetEnvironmentVariable("XDG_SESSION_TYPE", "wayland");
+            type.GetField("_monitorRequest", Internal)!.SetValue(pet, request);
+            bool Controlling() => (bool)type.GetProperty("IsKeyboardControlled", Internal)!.GetValue(pet)!;
+            Call(pet, "ToggleKeyboardControl");
+            Require(!Controlling() && !request.IsCancellationRequested,
+                "Normal Wayland control must wait for sharing and must not cancel an existing monitor choice.");
+            Call(pet, "OnPetControlDeactivated", null, EventArgs.Empty);
+            Require(!request.IsCancellationRequested, "The portal taking focus cancelled monitor sharing.");
+            Call(pet, "StopKeyboardControl");
+            Require(request.IsCancellationRequested && !Controlling(), "Cancelling sharing must not start floor-only control.");
+            type.GetField("_monitorRequest", Internal)!.SetValue(pet, null);
+            Call(pet, "ToggleKeyboardControlCore");
+            Require(Controlling() && type.GetField("_sharedMonitor", Internal)!.GetValue(pet) == null,
+                "Explicit floor-only control must remain available without sharing.");
+            Call(pet, "ToggleKeyboardControl");
+            Require(!Controlling(), "Toggling active Wayland control must stop rather than open a portal.");
+        }
+        finally { pet.Close(); Environment.SetEnvironmentVariable("XDG_SESSION_TYPE", previous); }
+    }
+
     internal static void RunSharedMonitorPixels()
     {
         var source = new PixelRect(-1200, 100, 80, 18);
@@ -432,7 +462,7 @@ internal static class DesktopPetControlChecks
             KeyEvent(PetKey.Left, 0x25, false);
             Require(pet.Position.X < before.X, $"The left arrow must move Luffy left (before={before}, after={pet.Position}, active={Controlling()}).");
             KeyEvent(PetKey.Escape, 0x1B, true);
-            WaitUntil(() => !Controlling());
+            WaitUntil(() => !Controlling() && settings.DesktopPetPosition?.X == pet.Position.X);
             KeyEvent(PetKey.Escape, 0x1B, false);
             Require(!Controlling() && settings.DesktopPetPosition?.X == pet.Position.X, "Esc must end play and save Luffy's location.");
 

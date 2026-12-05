@@ -69,7 +69,13 @@ internal sealed partial class DesktopPetWindow
         _footAnchor = pack.Anchor is [_, var y] ? y : (int)Math.Round(pack.FrameSize[1] * .88);
         surface.Children.Add(_controlIndicator);
         _movementTimer.Tick += (_, _) => StepKeyboardControl();
-        Deactivated += (_, _) => { if (_petKeyService == null) StopKeyboardControl(); };
+        Deactivated += OnPetControlDeactivated;
+    }
+
+    private void OnPetControlDeactivated(object? sender, EventArgs e)
+    {
+        // The portal itself takes focus before keyboard control starts.
+        if (IsKeyboardControlled && _petKeyService == null) StopKeyboardControl();
     }
 
     internal void SetKeyboardLayout(bool useWasd)
@@ -97,7 +103,7 @@ internal sealed partial class DesktopPetWindow
             if ((Screens.ScreenFromVisual(this) ?? Screens.Primary)?.Bounds != screen.Bounds)
                 throw new IOException("Luffy moved to a different monitor. Try sharing again.");
             _monitorRequest = null;
-            ToggleKeyboardControl();
+            ToggleKeyboardControlCore();
             if (!IsKeyboardControlled) return;
             _sharedMonitor = monitor;
             _screenEdges = new DesktopPetScreenEdges(monitor.Read);
@@ -120,6 +126,16 @@ internal sealed partial class DesktopPetWindow
     }
 
     internal void ToggleKeyboardControl()
+    {
+        if (UsesWayland && !IsKeyboardControlled)
+        {
+            _ = ControlWithDesktopLedgesAsync();
+            return;
+        }
+        ToggleKeyboardControlCore();
+    }
+
+    internal void ToggleKeyboardControlCore()
     {
         _monitorRequest?.Cancel();
         if (IsKeyboardControlled)
