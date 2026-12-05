@@ -31,7 +31,7 @@ internal static class DesktopPetControlChecks
         void Move(int count, int horizontal = 0, bool jump = false, bool drop = false, Array? geometry = null)
         {
             for (int i = 0; i < count; i++)
-                step.Invoke(pet, [1d / 60, horizontal, jump && i == 0, drop && i == 0, geometry ?? platforms]);
+                step.Invoke(pet, [1d / 60, horizontal, jump && i == 0, true, drop && i == 0, geometry ?? platforms]);
         }
 
         Move(20, jump: true);
@@ -82,9 +82,32 @@ internal static class DesktopPetControlChecks
             if (jumpPoses.Count == 0 || jumpPoses[^1] != Pose()) jumpPoses.Add(Pose());
         }
         Require(jumpPoses.SequenceEqual(new (string?, int)[] {
-            ("control_jump_", 0), ("control_jump_", 1), ("control_jump_", 2), ("control_jump_", 3),
-            ("control_fall_", 0), ("control_fall_", 1), ("control_land_", 0), ("control_land_", 1), (null, 0)
-        }), "A complete jump must show a gather, push, rise, apex, opening, reach, impact and recovery.");
+            ("control_vertical", 0), ("control_vertical", 1), ("control_vertical", 2),
+            ("control_vertical", 3), ("control_vertical", 4), ("control_settle", 0), ("control_settle", 1), (null, 0)
+        }), "A standing jump must gather, push, tuck, open, reach for contact and settle.");
+
+        pet = Activator.CreateInstance(type, Internal, null,
+            [new PixelRect(0, 0, 640, 640), 96, 1d, new PixelPoint(256, 389)], null)!;
+        var dropSurfaces = PlatformArray((220, 500, 485), (220, 500, 488), (220, 500, 600));
+        jumpPoses.Clear();
+        for (int tick = 0; tick < 60; tick++)
+        {
+            int previousY = At().Y;
+            Move(1, drop: tick == 0, geometry: dropSurfaces);
+            if (tick == 0) Require(At().Y == 389, "Look down with a planted foot before dropping.");
+            if (previousY == 389) Require(At().Y <= 392, "The first falling frame must leave the ledge continuously.");
+            if (jumpPoses.Count == 0 || jumpPoses[^1] != Pose()) jumpPoses.Add(Pose());
+        }
+        Require(At() == new PixelPoint(256, 504) && On() == "Platform" && jumpPoses.SequenceEqual(new (string?, int)[] {
+            ("control_drop", 0), ("control_drop", 1), ("control_drop", 2), ("control_settle", 0), ("control_settle", 1), (null, 0)
+        }), "Down must clear the border, visibly brace and settle on the next ledge.");
+        Move(90, geometry: empty);
+        Move(14, horizontal: 1, jump: true, geometry: empty);
+        int airborneY = At().Y;
+        Move(1, drop: true, geometry: empty);
+        Require(At().Y > airborneY && Pose() == ("control_drop", 1),
+            "Down during a running jump must immediately turn the ascent into a visible drop.");
+        Move(90, geometry: empty);
         var stride = new HashSet<int>();
         for (int tick = 0; tick < 26; tick++)
         {
@@ -102,6 +125,44 @@ internal static class DesktopPetControlChecks
         for (int i = 0; i < ledges.Length; i++)
             array.SetValue(Activator.CreateInstance(type, ledges[i].Left, ledges[i].Right, ledges[i].Top), i);
         return array;
+    }
+
+    internal static void RunJumpHeights()
+    {
+        var type = Desktop.GetType("StopwatchOverlay.Desktop.Views.DesktopPetMovement", true)!;
+        var step = type.GetMethod("Step", Internal)!;
+        var position = type.GetProperty("Position", Internal)!;
+        foreach (int fps in new[] { 30, 60, 120 })
+        foreach (bool onLedge in new[] { false, true })
+        {
+            int startY = onLedge ? 390 : 544;
+            var platforms = onLedge ? PlatformArray((220, 500, startY + 96)) : PlatformArray();
+            int Height(double releaseAt, bool pressAgain = false)
+            {
+                var pet = Activator.CreateInstance(type, Internal, null,
+                    [new PixelRect(0, 0, 640, 640), 96, 1d, new PixelPoint(256, startY)], null)!;
+                int releaseTick = (int)Math.Round(fps * releaseAt);
+                int highest = startY;
+                int y = startY;
+                for (int tick = 0; tick < 2 * fps; tick++)
+                {
+                    bool down = tick == 0 || (pressAgain && tick == releaseTick);
+                    step.Invoke(pet, [1d / fps, 0, down, pressAgain || tick < releaseTick, false, platforms]);
+                    y = ((PixelPoint)position.GetValue(pet)!).Y;
+                    highest = Math.Min(highest, y);
+                }
+                Require(y == startY, "Luffy must land back on the surface he jumped from.");
+                return startY - highest;
+            }
+            int[] heights = new[] { 0d, .12, .22, .32, .42, .65 }.Select(t => Height(t)).ToArray();
+            Require(heights[0] is > 20 and < 65 && heights[^1] is > 195 and < 220 &&
+                heights.Zip(heights.Skip(1), (a, b) => b > a).All(increasing => increasing),
+                $"Jump heights must increase smoothly from tap to full hold at {fps} Hz: {string.Join(", ", heights)}.");
+            Require(Height(.22, pressAgain: true) == heights[2],
+                "Re-pressing in the air must not extend or restart a released jump.");
+            Require(Height(2) == heights[^1], "Holding through landing must not start another jump.");
+            if (fps == 60 && !onLedge) Console.WriteLine($"Jump heights at 60 Hz (DIPs): {string.Join(", ", heights)}");
+        }
     }
 
     internal static void RunPaintedEdges()
@@ -160,7 +221,7 @@ internal static class DesktopPetControlChecks
                 for (int i = 0; i < 80; i++)
                 {
                     var edges = scan.Invoke(scanner, [area, At(), 32, 1d]);
-                    step.Invoke(pet, [1d / 60, 0, false, i == 0 && drop, edges]);
+                    step.Invoke(pet, [1d / 60, 0, false, false, i == 0 && drop, edges]);
                 }
             }
             Fall();
@@ -169,7 +230,7 @@ internal static class DesktopPetControlChecks
             Fall();
             Require(At().Y + 32 == 98, "A fresh sample taken at foot level lost the divider.");
             for (int i = 0; i < 8; i++)
-                step.Invoke(pet, [1d / 60, 1, false, false, scan.Invoke(scanner, [area, At(), 32, 1d])]);
+                step.Invoke(pet, [1d / 60, 1, false, false, false, scan.Invoke(scanner, [area, At(), 32, 1d])]);
             Require(At().X > start.X + 25 && At().Y + 32 == 98, "Luffy must walk along the painted line.");
             Fall(drop: true);
             Require(At().Y + 32 == 145, "Dropping must clear both sides of the divider and land on the panel.");
@@ -283,10 +344,11 @@ internal static class DesktopPetControlChecks
             {
                 Call(pet, "SetDisplaySize", percent);
                 ClockOverlayChecks.Pump(60);
-                foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left", "control_land_right" })
+                foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left", "control_land_right", "control_vertical", "control_drop", "control_settle" })
                 {
                     Call(pet, "Play", pose);
-                    int count = pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 : 2;
+                    int count = pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 :
+                        pose is "control_vertical" or "control_drop" ? 1 : 2;
                     for (int i = 0; i < count; i++)
                     {
                         type.GetField("_frameIndex", Internal)!.SetValue(pet, i);
@@ -429,7 +491,7 @@ internal static class DesktopPetControlChecks
             for (int tick = 0; tick < 240; tick++)
             {
                 int direction = tick < 120 ? 1 : -1;
-                step.Invoke(runner, [1d / 60, direction, tick is 35 or 155, false, empty]);
+                step.Invoke(runner, [1d / 60, direction, tick is 35 or 155, true, false, empty]);
                 Call(pet, "UpdateMovementPose", runner);
                 var (name, index) = ((string?, int))pose.GetValue(runner)!;
                 string expected = name + (direction == 1 ? "right" : "left");

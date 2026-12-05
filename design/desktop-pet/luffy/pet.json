@@ -12,6 +12,31 @@
   ],
   "activity_rotations": {"working": {"clips": ["beetle", "stolen_bite", "pirate_flag", "island_song", "fishing", "ninja"], "rare": ["chopsticks", "barrel"], "first_ms": [18000, 24000], "interval_ms": [30000, 45000], "rare_interval_ms": 300000, "rest_poses": ["working", "watch_seated"]}},
   "animations": {
+    "control_vertical": {
+      "loop": false,
+      "frames": [
+        {"x": 1280, "y": 1024, "duration_ms": 55},
+        {"x": 1536, "y": 6400, "duration_ms": 150},
+        {"x": 1792, "y": 6400, "duration_ms": 300},
+        {"x": 2048, "y": 6400, "duration_ms": 190},
+        {"x": 2816, "y": 6400, "duration_ms": 130}
+      ]
+    },
+    "control_drop": {
+      "loop": false,
+      "frames": [
+        {"x": 2304, "y": 6400, "duration_ms": 85},
+        {"x": 2560, "y": 6400, "duration_ms": 220},
+        {"x": 2816, "y": 6400, "duration_ms": 130}
+      ]
+    },
+    "control_settle": {
+      "loop": false,
+      "frames": [
+        {"x": 256, "y": 1536, "duration_ms": 100},
+        {"x": 0, "y": 1536, "duration_ms": 65}
+      ]
+    },
     "control_walk_right": {
       "loop": true,
       "frames": [

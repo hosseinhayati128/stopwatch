@@ -288,7 +288,8 @@ internal sealed partial class DesktopPetWindow
         }
         int horizontal = Axis(keys, MovementKey.Left, MovementKey.Right);
         _movement.Step(dt, horizontal,
-            (_pressedKeys & MovementKey.Up) != 0, (_pressedKeys & MovementKey.Down) != 0, _movementLedges);
+            (_pressedKeys & MovementKey.Up) != 0, (_heldKeys & MovementKey.Up) != 0,
+            (_pressedKeys & MovementKey.Down) != 0, _movementLedges);
         _pressedKeys = MovementKey.None;
         var target = _movement.Position - _clientOffset;
         if (_movement.Position != position || (!OperatingSystem.IsLinux() && target != Position)) Place(target);
@@ -304,9 +305,9 @@ internal sealed partial class DesktopPetWindow
         var cell = frame.SourceRect;
         int sole = _footAnchor;
         // Register planted poses to the actual sole. Airborne and event poses keep their authored lift.
-        if (_animationName is Idle or Working or Thinking or "control_land_left" or "control_land_right" ||
+        if (_animationName is Idle or Working or Thinking or "control_land_left" or "control_land_right" or "control_settle" ||
             (_animationName is "control_walk_left" or "control_walk_right" && _frameIndex % 4 != 3) ||
-            (_animationName is "control_jump_left" or "control_jump_right" && _frameIndex == 0))
+            (_animationName is "control_jump_left" or "control_jump_right" or "control_vertical" or "control_drop" && _frameIndex == 0))
         {
             if (!_soleRows.TryGetValue(cell, out sole))
             {
@@ -320,8 +321,8 @@ internal sealed partial class DesktopPetWindow
 
     private int MeasureSole(PixelRect cell)
     {
-        int top = Math.Clamp(_footAnchor - 4, 0, cell.Height - 1);
-        int height = Math.Min(9, cell.Height - top);
+        int top = Math.Clamp(_footAnchor - 6, 0, cell.Height - 1);
+        int height = Math.Min(13, cell.Height - top);
         var pixels = GC.AllocateArray<byte>(cell.Width * height * 4, pinned: true);
         _atlas.CopyPixels(new PixelRect(cell.X, cell.Y + top, cell.Width, height),
             Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, cell.Width * 4);
@@ -338,7 +339,7 @@ internal sealed partial class DesktopPetWindow
     private void UpdateMovementPose(DesktopPetMovement movement)
     {
         var (clip, frame) = movement.Pose;
-        string? pose = clip == null ? null : clip + (movement.FacingRight ? "right" : "left");
+        string? pose = clip?.EndsWith('_') == true ? clip + (movement.FacingRight ? "right" : "left") : clip;
         if (pose != null && !_animations.ContainsKey(pose)) pose = null;
         if (_movementClip != pose)
         {

@@ -9,8 +9,12 @@ internal sealed class DesktopPetMovement
 {
     private readonly double _radius, _left, _right, _top, _bottom, _scale;
     private double _x, _y, _velocityY;
-    private bool _hasMoved, _launched;
+    private bool _hasMoved, _launched, _sustainJump;
     private double _stride, _gather, _landing;
+    private enum AirPose { Running, Vertical, Drop }
+    private AirPose _airPose;
+    private bool _nearLanding;
+    private double _dropThrough = double.NegativeInfinity;
 
     internal DesktopPetMovement(PixelRect area, int side, double scale, PixelPoint start)
     {
@@ -33,10 +37,19 @@ internal sealed class DesktopPetMovement
     {
         get
         {
-            if (_gather > 0) return ("control_jump_", 0);
+            if (_gather > 0) return (_airPose switch {
+                AirPose.Vertical => "control_vertical", AirPose.Drop => "control_drop", _ => "control_jump_"
+            }, 0);
             if (Surface == DesktopPetSurface.Air)
             {
                 double speed = _velocityY / _scale;
+                if (_airPose == AirPose.Drop) return ("control_drop", _nearLanding ? 2 : 1);
+                if (_airPose == AirPose.Vertical)
+                {
+                    if (speed < -510) return ("control_vertical", 1);
+                    if (speed < 100) return ("control_vertical", 2);
+                    return ("control_vertical", _nearLanding ? 4 : 3);
+                }
                 if (_launched)
                 {
                     if (speed < -600) return ("control_jump_", 1);
@@ -45,16 +58,18 @@ internal sealed class DesktopPetMovement
                 }
                 return ("control_fall_", speed < 420 ? 0 : 1);
             }
-            if (_landing > 0) return ("control_land_", _landing > .065 ? 0 : 1);
+            if (_landing > 0) return (_airPose == AirPose.Running ? "control_land_" : "control_settle", _landing > .065 ? 0 : 1);
             return Walking ? ("control_walk_", (int)(_stride * 8)) : (null, 0);
         }
     }
 
-    internal void Step(double dt, int horizontal, bool jump, bool drop,
+    internal void Step(double dt, int horizontal, bool jump, bool jumpHeld, bool drop,
         IReadOnlyList<DesktopPetPlatform> platforms)
     {
         const double walk = 255, takeoff = 790, gravity = 1450, maxFall = 900;
         dt = Math.Clamp(dt, 0, .05);
+        // A new press in midair also means the original press was released between ticks.
+        if (!jumpHeld || jump) _sustainJump = false;
         double oldX = _x;
         bool wasPlaced = !_hasMoved;
         _hasMoved = true;
@@ -72,21 +87,23 @@ internal sealed class DesktopPetMovement
         {
             bool supported = Surface == DesktopPetSurface.Floor ||
                 platforms.Any(p => p.Top == _y + _radius && p.Contains(_x));
-            if (supported && (jump || _gather > 0))
+            bool requestDrop = Surface == DesktopPetSurface.Platform && drop;
+            if (supported && (jump || requestDrop || _gather > 0))
             {
                 // Keep the sandals planted for the brief knee bend, even after the jump key is released.
                 _landing = 0;
-                if (_gather <= 0) _gather = .055;
+                if (_gather <= 0)
+                {
+                    _airPose = requestDrop && !jump ? AirPose.Drop : Walking ? AirPose.Running : AirPose.Vertical;
+                    _gather = _airPose == AirPose.Drop ? .085 : .055;
+                    _sustainJump = jumpHeld;
+                }
                 _gather = Math.Max(0, _gather - dt);
                 if (_gather > 0) return;
-                _velocityY = -takeoff * _scale;
-                _launched = true;
-            }
-            else if (Surface == DesktopPetSurface.Platform && drop)
-            {
-                // Clear both strokes of a thin border when dropping through it.
-                _y = Math.Min(_bottom, _y + 6 * _scale);
-                _velocityY = 180 * _scale;
+                _launched = _airPose != AirPose.Drop;
+                _velocityY = (_launched ? -takeoff : 72) * _scale;
+                // Pass the two strokes of this border without moving the feet ahead of the drawing.
+                if (!_launched) _dropThrough = _y + 6 * _scale;
             }
             else if (supported)
             {
@@ -100,15 +117,31 @@ internal sealed class DesktopPetMovement
                 }
                 return;
             }
+            else _airPose = Walking ? AirPose.Running : AirPose.Vertical;
         }
-        else if (wasPlaced && jump) { _velocityY = -takeoff * _scale; _launched = true; }
-        else if (drop) _velocityY = Math.Max(_velocityY, 180 * _scale);
+        else if (wasPlaced && jump)
+        {
+            _velocityY = -takeoff * _scale;
+            _launched = true;
+            _airPose = Walking ? AirPose.Running : AirPose.Vertical;
+            _sustainJump = jumpHeld;
+        }
+        else if (drop)
+        {
+            _airPose = AirPose.Drop;
+            _launched = false;
+            _velocityY = Math.Max(_velocityY, 180 * _scale);
+        }
 
         _gather = 0;
         _stride = 0;
         Surface = DesktopPetSurface.Air;
-        _velocityY = Math.Min(maxFall * _scale, _velocityY + gravity * _scale * dt);
+        if (_launched && !_sustainJump && _velocityY < 0)
+            _velocityY = Math.Min(0, _velocityY + 4 * gravity * _scale * dt);
+        else
+            _velocityY = Math.Min(maxFall * _scale, _velocityY + gravity * _scale * dt);
         double nextY = _y + _velocityY * dt;
+        _nearLanding = false;
         if (_velocityY < 0 && nextY <= _top)
         {
             _y = _top;
@@ -120,18 +153,22 @@ internal sealed class DesktopPetMovement
         if (nextY > _y)
         {
             double landing = _bottom;
+            double reach = _airPose == AirPose.Running ? 0 : Math.Max(0, _velocityY * .13);
             foreach (var platform in platforms)
             {
                 double height = platform.Top - _radius;
-                if (height < _top || height < _y || height >= landing || height > nextY) continue;
-                double crossingX = oldX + (_x - oldX) * ((height - _y) / (nextY - _y));
+                if (height < _top || height < _y || height <= _dropThrough || height >= landing || height > nextY + reach) continue;
+                double crossingX = oldX + (_x - oldX) * Math.Min(1, (height - _y) / (nextY - _y));
                 if (platform.Contains(crossingX) && platform.Contains(_x)) landing = height;
             }
+            _nearLanding = landing - nextY <= reach;
+            if (nextY > _dropThrough) _dropThrough = double.NegativeInfinity;
             if (nextY >= landing)
             {
                 _y = landing;
                 Surface = landing == _bottom ? DesktopPetSurface.Floor : DesktopPetSurface.Platform;
-                _landing = _velocityY >= 130 * _scale ? .125 : 0;
+                _landing = _velocityY >= 130 * _scale ? (_airPose == AirPose.Running ? .125 : .165) : 0;
+                _dropThrough = double.NegativeInfinity;
                 _launched = false;
                 _velocityY = 0;
                 return;
