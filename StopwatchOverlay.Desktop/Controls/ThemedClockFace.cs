@@ -150,11 +150,14 @@ public sealed class ThemedClockFace : Control
     }
     private sealed class SavedButtonTemplate(IControlTemplate? template) { public IControlTemplate? Template { get; } = template; }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, SavedButtonTemplate> OriginalTemplates = new();
-    private static readonly FuncControlTemplate<Button> NavigatorButtonTemplate = new((button, scope) =>
+    private static readonly FuncControlTemplate<Button> NavigatorButtonTemplate = CreateNavigatorButtonTemplate(false);
+    private static readonly FuncControlTemplate<Button> NavigatorContentTemplate = CreateNavigatorButtonTemplate(true);
+    private static FuncControlTemplate<Button> CreateNavigatorButtonTemplate(bool useButtonContent) => new((button, scope) =>
     {
         var grid = new Grid { Background = Brushes.Transparent };
         var dial = new NavigatorDialArtwork { IsHitTestVisible = false };
-        dial.Bind(NavigatorDialArtwork.ActionProperty, button.GetObservable(NavigatorDialArtwork.ActionProperty));
+        if (useButtonContent) dial.Action = "";
+        else dial.Bind(NavigatorDialArtwork.ActionProperty, button.GetObservable(NavigatorDialArtwork.ActionProperty));
         grid.Children.Add(dial);
         var hoverRing = new Avalonia.Controls.Shapes.Ellipse
         {
@@ -163,29 +166,20 @@ public sealed class ThemedClockFace : Control
         };
         hoverRing.Bind(IsVisibleProperty, button.GetObservable(IsPointerOverProperty));
         grid.Children.Add(hoverRing);
-        var content = new ContentPresenter
-        {
-            IsVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Background = Brushes.Transparent,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0)
-        };
-        content.Bind(ContentPresenter.ContentProperty, button.GetObservable(Button.ContentProperty));
-        content.Bind(ContentPresenter.ForegroundProperty, button.GetObservable(Button.ForegroundProperty));
+        var content = StopwatchToolbarStyler.CreateButtonContent(button);
+        content.HorizontalAlignment = HorizontalAlignment.Center;
+        content.VerticalAlignment = VerticalAlignment.Center;
+        content.IsVisible = useButtonContent;
         grid.Children.Add(content);
         return grid;
     });
     /// <summary>Apply the clock palette to the detached hover toolbar and preview actions.</summary>
-    public void ApplyToolbar(Border surface, System.Collections.Generic.IReadOnlyList<Button> buttons)
+    public void ApplyToolbar(Border surface, System.Collections.Generic.IReadOnlyList<Button> buttons, bool useButtonContent = false)
     {
         if(_stopwatchAppearance!=null)
         {
-            StopwatchToolbarStyler.Apply(surface,buttons,_stopwatchAppearance,_stopwatchState,1);
+            if (useButtonContent) surface.Resources.MergedDictionaries.Clear();
+            StopwatchToolbarStyler.Apply(surface,buttons,_stopwatchAppearance,_stopwatchState,1,useButtonContent);
             return;
         }
         StopwatchToolbarStyler.Apply(surface,buttons,null,_stopwatchState,1);
@@ -233,9 +227,10 @@ public sealed class ThemedClockFace : Control
             var button = buttons[i];
             button.SetValue(NavigatorDialArtwork.ActionProperty, i == 0 ? "Close" : i == 1 ? IsRunning ? "Pause" : "Play" : i == 2 ? "Reset" : "");
             var originalTemplate = OriginalTemplates.GetValue(button, b => new SavedButtonTemplate(b.Template));
+            var navigatorTemplate = useButtonContent ? NavigatorContentTemplate : NavigatorButtonTemplate;
             bool changingTemplate = IsNavigator
-                ? !ReferenceEquals(button.Template, NavigatorButtonTemplate)
-                : ReferenceEquals(button.Template, NavigatorButtonTemplate);
+                ? !ReferenceEquals(button.Template, navigatorTemplate)
+                : ReferenceEquals(button.Template, navigatorTemplate);
             if (changingTemplate)
             {
                 // Release the real icon control before another presenter takes ownership.
@@ -247,12 +242,12 @@ public sealed class ThemedClockFace : Control
                         presenter.UpdateChild();
                     }
                 }
-                if (IsNavigator) button.Template = NavigatorButtonTemplate;
+                if (IsNavigator) button.Template = navigatorTemplate;
                 else if (originalTemplate.Template != null) button.Template = originalTemplate.Template;
                 else button.ClearValue(Button.TemplateProperty);
             }
             button.Classes.Set("clockAction", true);
-            string prefix = i == 0 ? "OverlayClose" : i == 1 ? "OverlayPause" : "OverlayAction";
+            string prefix = i == 0 && !useButtonContent ? "OverlayClose" : i == 1 ? "OverlayPause" : "OverlayAction";
             button.Width = button.Height = Token("OverlayActionSize", 28d);
             button.MinWidth = button.MinHeight = 0;
             button.Padding = new Thickness(0);
@@ -267,6 +262,7 @@ public sealed class ThemedClockFace : Control
                 button.Background = Brushes.Transparent;
                 button.BorderThickness = new Thickness(0);
                 button.Opacity = LayerOpacity(NavigatorOpaqueParts.ControlDials);
+                if (useButtonContent) button.Foreground = BrushToken("OverlayPauseForegroundBrush");
             }
             else button.Opacity = 1;
             foreach (var descendant in button.GetLogicalDescendants())

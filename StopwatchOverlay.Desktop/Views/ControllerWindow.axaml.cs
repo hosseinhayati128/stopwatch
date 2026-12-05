@@ -1370,6 +1370,9 @@ public partial class ControllerWindow : Window
         }
         if ((change & (SettingsChangeKind.Theme | SettingsChangeKind.TodoAppearance)) != 0)
             _desktopPet?.Tools.ApplyTheme(_settings);
+        if ((change & (SettingsChangeKind.Theme | SettingsChangeKind.OverlayTheme |
+            SettingsChangeKind.OverlayAppearance | SettingsChangeKind.OverlayGeometry)) != 0)
+            _desktopPet?.Tools.ApplyStopwatchTheme(_settings);
         if((change & SettingsChangeKind.ApplicationScale)!=0)_pendingPageScale=true;
         if((change & (SettingsChangeKind.Typography|SettingsChangeKind.Theme))!=0)
         {

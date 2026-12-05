@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -23,9 +24,22 @@ public static class StopwatchToolbarStyler
         Background=Brushes.Transparent,
         Child=new StopwatchActionGlyph(button)
     });
+    private static readonly FuncControlTemplate<Button> ContentButtonTemplate = new((button, scope) => CreateButtonContent(button));
+
+    internal static ContentPresenter CreateButtonContent(Button button)
+    {
+        var presenter = new ContentPresenter
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        presenter.SetValue(ContentPresenter.BackgroundProperty, Brushes.Transparent, BindingPriority.Template);
+        presenter.Bind(ContentPresenter.ContentProperty, button.GetObservable(Button.ContentProperty));
+        return presenter;
+    }
 
     public static void Apply(Control toolbarRoot,IReadOnlyList<Button> actionButtons,StopwatchAppearanceSettings? profile,
-        StopwatchPresentationState state,double selectionOpacity)
+        StopwatchPresentationState state,double selectionOpacity, bool useButtonContent = false)
     {
         if(toolbarRoot is not Border surface)return;
         if(profile==null)
@@ -48,7 +62,13 @@ public static class StopwatchToolbarStyler
             var homes=actionButtons.Where(b=>b.Parent is Panel).Select(b=>new ButtonHome(b,(Panel)b.Parent!,((Panel)b.Parent!).Children.IndexOf(b),b.Template,b.ClipToBounds)).ToList();
             var old=surface.Child;surface.Child=null;
             var panel=new StopwatchToolbarPanel();var artwork=new StopwatchToolbarArtwork();
-            foreach(var home in homes){home.Parent.Children.Remove(home.Button);ReleasePresenter(home.Button);panel.Children.Add(home.Button);home.Button.Template=Template;}
+            foreach (var home in homes)
+            {
+                home.Parent.Children.Remove(home.Button);
+                ReleasePresenter(home.Button);
+                panel.Children.Add(home.Button);
+                home.Button.Template = useButtonContent ? ContentButtonTemplate : Template;
+            }
             var layers=new Grid();layers.Children.Add(artwork);layers.Children.Add(panel);surface.Child=layers;
             saved=new SavedToolbar(old,homes,artwork,panel);Saved.Add(surface,saved);
         }
@@ -67,10 +87,11 @@ public static class StopwatchToolbarStyler
             bool dark=profile.HoverControls is "compass-dials" or "bronze-keys" or "porcelain-keys" ||
                 index==1&&profile.HoverControls is "classic-brass" or "floating-buttons" or "pixel-controls";
             button.Foreground=Brush.Parse(dark?"#091B25":profile.HoverControls=="pixel-controls"?"#F6D77A":"#FFF2D3");
-            StopwatchActionGlyph.SetState(button,index,state.IsRunning||state.IsClockMode,profile.HoverControls=="pixel-controls",
-                profile.HoverControls is "vine-filigree" or "royal-cartouche");
+            if (!useButtonContent)
+                StopwatchActionGlyph.SetState(button,index,state.IsRunning||state.IsClockMode,profile.HoverControls=="pixel-controls",
+                    profile.HoverControls is "vine-filigree" or "royal-cartouche");
         }
-        if(actionButtons.Count>=3)
+        if(!useButtonContent && actionButtons.Count>=3)
         {
             AutomationProperties.SetName(actionButtons[0],"Close timer");
             AutomationProperties.SetName(actionButtons[1],state.IsClockMode?"Clock mode cannot be paused":state.IsRunning?"Pause timer":"Resume timer");

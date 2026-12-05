@@ -58,15 +58,22 @@ public partial class ControllerWindow
     {
         var tools = pet.Tools;
         tools.ApplyTheme(_settings);
+        tools.ApplyStopwatchTheme(_settings);
         pet.ToolsOpened += () => EnsureTodoOverlay().StartRefreshing();
         pet.RefreshTools += () =>
         {
             var timer = _timerManager.Active;
             tools.Clock.Text = DateTime.Now.ToString("t");
-            tools.TimerName.Text = timer?.DisplayName ?? "No timer selected";
-            tools.Elapsed.Text = timer != null ? FormatDisplayTime(timer) : "—";
-            tools.Transport.Content = timer?.IsRunning == true ? "Pause" :
-                timer != null && TimerRailItemViewModel.StateOf(timer) == "Paused" ? "Resume" : "Start";
+            var face = tools.PetClockFace;
+            face.Text = timer != null ? FormatDisplayTime(timer) : "—";
+            face.ProjectName = timer?.DisplayName ?? "No timer selected";
+            face.IsRunning = timer?.IsRunning == true;
+            face.ShowRec = timer != null && ShowTimerRec(timer);
+            face.SetStopwatchPresentationState(new(timer != null, face.IsRunning, timer?.Mode == 1));
+            tools.ClockModeName.IsVisible = timer?.Mode == 1;
+            tools.ClockModeName.Text = face.ProjectName;
+            tools.SetTransport(face.IsRunning ? "Pause" :
+                timer != null && TimerRailItemViewModel.StateOf(timer) == "Paused" ? "Resume" : "Start");
             tools.Transport.IsEnabled = timer != null && StartStopButton.IsEnabled;
             tools.Lap.IsEnabled = timer != null && LapButton.IsEnabled;
             tools.SwitchTimer.IsEnabled = _timerManager.Count > 1;

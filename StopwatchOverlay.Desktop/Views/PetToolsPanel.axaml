@@ -40,10 +40,14 @@
     <Style Selector="art|NikaActionIcon.counted">
       <Setter Property="Margin" Value="0,10,4,0"/>
     </Style>
-    <Style Selector="Button.action">
-      <Setter Property="CornerRadius" Value="7"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="9,5"/>
+    <Style Selector="Button.petTimerAction:pointerover /template/ ContentPresenter, Button.petTimerAction:focus-visible /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OverlayHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.petTimerAction:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OverlayPressedBrush}"/>
+    </Style>
+    <Style Selector="Button.petTimerAction:disabled /template/ ContentPresenter">
+      <Setter Property="Opacity" Value="0.45"/>
     </Style>
   </UserControl.Styles>
   <Border Classes="strip" Margin="4">
@@ -74,22 +78,34 @@
         </StackPanel>
       </art:TodoFrame>
       <Grid>
-        <ThemeVariantScope RequestedThemeVariant="Dark" IsVisible="{Binding #TimerPane.IsVisible}">
-          <Border Padding="4" Background="#FA1D1D1F" BorderBrush="#443F3F42" BorderThickness="1" CornerRadius="17">
-            <StackPanel x:Name="TimerPane" Width="220" Margin="10,7,10,8" Spacing="5" IsVisible="False">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="TimerName" TextTrimming="CharacterEllipsis" Foreground="#D5D1CB" FontSize="12"/>
-                <TextBlock Grid.Column="1" x:Name="Clock" Margin="8,0,0,0" Foreground="#E9C987" FontSize="12" AutomationProperties.Name="Local time"/>
-              </Grid>
-              <TextBlock x:Name="Elapsed" FontSize="26" FontWeight="SemiBold"/>
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <Button x:Name="Transport" Classes="action"/>
-                <Button x:Name="Lap" Classes="action" Content="Lap"/>
-                <Button x:Name="SwitchTimer" Classes="action" Content="Switch timer"/>
-              </StackPanel>
+        <StackPanel x:Name="TimerPane" IsVisible="False" Background="Transparent" Spacing="2" HorizontalAlignment="Center">
+          <Viewbox MaxWidth="264" MaxHeight="152" StretchDirection="DownOnly">
+            <art:ThemedClockFace x:Name="PetClockFace"/>
+          </Viewbox>
+          <Border x:Name="TimerActions" MaxWidth="264" HorizontalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="Lap" Classes="petTimerAction" ToolTip.Tip="Add lap" AutomationProperties.Name="Add lap">
+                <art:NikaActionIcon x:Name="LapGlyph" Label="Add lap" Width="18" Height="18" Ink="{Binding #Lap.Foreground}"/>
+              </Button>
+              <Button x:Name="Transport" Classes="petTimerAction" ToolTip.Tip="Start timer" AutomationProperties.Name="Start timer">
+                <art:NikaActionIcon x:Name="TransportGlyph" Label="Start" Width="18" Height="18" Ink="{Binding #Transport.Foreground}"/>
+              </Button>
+              <Button x:Name="SwitchTimer" Classes="petTimerAction" ToolTip.Tip="Switch timer" AutomationProperties.Name="Switch timer">
+                <art:NikaActionIcon x:Name="SwitchTimerGlyph" Label="Next" Width="18" Height="18" Ink="{Binding #SwitchTimer.Foreground}"/>
+              </Button>
             </StackPanel>
           </Border>
-        </ThemeVariantScope>
+          <Border HorizontalAlignment="Center" Background="{DynamicResource OverlayToolbarSurfaceBrush}"
+                  BorderBrush="{DynamicResource OverlayToolbarBorderBrush}" BorderThickness="1"
+                  CornerRadius="{DynamicResource OverlayToolbarCornerRadius}" Padding="7,2">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock x:Name="ClockModeName" IsVisible="False" MaxWidth="125" TextTrimming="CharacterEllipsis"
+                         FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource OverlayActionForegroundBrush}"/>
+              <TextBlock Text="Local time" FontSize="11" Foreground="{DynamicResource OverlayActionForegroundBrush}"/>
+              <TextBlock x:Name="Clock" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource OverlayActionForegroundBrush}" AutomationProperties.Name="Local time"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
         <art:TodoFrame x:Name="TodoPane" IsVisible="False" Width="256" ClipToBounds="True"
                        Background="{DynamicResource DialogSurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
                        CornerRadius="{DynamicResource ThemePanelCornerRadius}" BorderThickness="1">

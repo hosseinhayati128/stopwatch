@@ -69,6 +69,31 @@ internal partial class PetToolsPanel : UserControl
         TodoNotice.IsVisible = false;
     }
 
+    internal void ApplyStopwatchTheme(AppSettings settings)
+    {
+        PetClockFace.ApplySettings(settings);
+        var theme = PetClockFace.EffectiveOverlayTheme;
+        var palette = ThemeResources.Load("Overlay/" + ThemeResources.OverlayFile(theme));
+        TimerPane.Resources.MergedDictionaries.Clear();
+        TimerPane.Resources.MergedDictionaries.Add(palette);
+        bool pixel = theme is OverlayThemeCatalog.PixelDeckDay or OverlayThemeCatalog.PixelDeckNight ||
+            (PetClockFace.HasStopwatchAppearance && settings.StopwatchAppearance.HoverControls == "pixel-controls");
+        LapGlyph.Pixel = TransportGlyph.Pixel = SwitchTimerGlyph.Pixel = pixel;
+        double glyphSize = PetClockFace.IsNavigator ? 24 : 18;
+        foreach (var glyph in new[] { LapGlyph, TransportGlyph, SwitchTimerGlyph })
+            glyph.Width = glyph.Height = glyphSize;
+        PetClockFace.ApplyToolbar(TimerActions, [Lap, Transport, SwitchTimer], useButtonContent: true);
+    }
+
+    internal void SetTransport(string label)
+    {
+        if (TransportGlyph.Label == label) return;
+        TransportGlyph.Label = label;
+        string name = label + " timer";
+        ToolTip.SetTip(Transport, name);
+        AutomationProperties.SetName(Transport, name);
+    }
+
     internal void SetTodos(IReadOnlyList<(NoteEntry Entry, int Priority)> entries, string emptyMessage)
     {
         if (ReferenceEquals(entries, _entries) && TodoEmpty.Text == emptyMessage) return;

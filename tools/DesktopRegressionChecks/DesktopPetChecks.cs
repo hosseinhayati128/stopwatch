@@ -442,13 +442,62 @@ internal static class DesktopPetChecks
         var timer = timers.Active!;
         Require(panel.FindControl<StackPanel>("TimerPane")!.IsVisible &&
             !string.IsNullOrEmpty(panel.FindControl<TextBlock>("Clock")!.Text), "Clock button must reveal the local time.");
+        var face = panel.FindControl<ThemedClockFace>("PetClockFace")!;
+        var actions = panel.FindControl<Border>("TimerActions")!;
+        string originalOverlay = settings.OverlayTheme;
+        string originalAppTheme = settings.ThemeMode;
+        settings.ThemeMode = AppThemeCatalog.Nika;
+        // The popup resizes with the clock artwork. Keep the pointer over its stationary owner.
+        Hover();
+        Call(controller, "OnSettingsChanged", SettingsChangeKind.Theme);
+        foreach (string theme in OverlayThemeCatalog.All.Append(OverlayThemeCatalog.Pirate).Append(OverlayThemeCatalog.Nika))
+        {
+            settings.OverlayTheme = theme;
+            Call(controller, "OnSettingsChanged", SettingsChangeKind.OverlayTheme);
+            ClockOverlayChecks.Pump(60);
+            string expected = OverlayThemeCatalog.Resolve(theme, settings.ApplicationTheme);
+            var labels = actions.GetVisualDescendants().OfType<NikaActionIcon>().Select(icon => icon.Label).ToArray();
+            if (expected is OverlayThemeCatalog.Nika or OverlayThemeCatalog.Pirate &&
+                Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } preview)
+                CaptureHoverStrip(surface, panel, Path.ChangeExtension(preview, face.IsNavigator ? "navigator.png" : "nika.png"));
+            Require(face.EffectiveOverlayTheme == expected && face.ProjectName == timer.DisplayName &&
+                face.HasStopwatchAppearance == (expected == OverlayThemeCatalog.Nika) &&
+                labels.SequenceEqual(new[] { "Add lap", panel.FindControl<NikaActionIcon>("TransportGlyph")!.Label, "Next" }) &&
+                AutomationProperties.GetName(panel.FindControl<Button>("SwitchTimer")!) == "Switch timer",
+                $"Luffy's {expected} stopwatch: theme {face.EffectiveOverlayTheme}, name {face.ProjectName}, Nika {face.HasStopwatchAppearance}, icons [{string.Join(", ", labels)}], popup open {popup.IsOpen}.");
+        }
+        var savedLook = settings.StopwatchAppearance.Copy();
+        settings.StopwatchAppearance.HoverControls = "pixel-controls";
+        Call(controller, "OnSettingsChanged", SettingsChangeKind.OverlayAppearance);
+        ClockOverlayChecks.Pump(60);
+        Require(panel.FindControl<NikaActionIcon>("LapGlyph")!.Pixel && face.HasStopwatchAppearance,
+            "Editing the stopwatch's control style must update Luffy's open panel.");
         Click("Transport");
-        Require(timer.IsRunning, "The strip did not resume the selected timer.");
+        ClockOverlayChecks.Pump(270);
+        Require(timer.IsRunning && face.IsRunning && AutomationProperties.GetName(panel.FindControl<Button>("Transport")!) == "Pause timer",
+            "The strip must resume the selected timer and show its running state.");
         int laps = timer.LapTimes.Count;
         Click("Lap");
         Click("Transport");
         Require(timer.LapTimes.Count == laps + 1 && !timer.IsRunning && pet.Position == origin,
             "Lap and pause must operate the timer without moving Luffy.");
+        Call(controller, "ToggleClockMode");
+        ClockOverlayChecks.Pump(270);
+        Require(panel.FindControl<TextBlock>("ClockModeName") is { IsVisible: true } clockName &&
+            clockName.Text == timer.DisplayName && !panel.FindControl<Button>("Transport")!.IsEnabled &&
+            !panel.FindControl<Button>("Lap")!.IsEnabled,
+            "Clock mode must keep the selected timer identifiable and disable stopwatch commands.");
+        Call(controller, "ToggleClockMode");
+        Click("SwitchTimer");
+        Require(!popup.IsOpen && GetField(controller, "_timerCommandDialog") is Window { IsVisible: true },
+            "Switch timer must open the existing clock picker.");
+        Call(GetField(controller, "_timerCommandDialog")!, "SelectClock", timers.Sessions.ToList().IndexOf(timer));
+        settings.ThemeMode = originalAppTheme;
+        settings.OverlayTheme = originalOverlay;
+        settings.StopwatchAppearance = savedLook;
+        Call(controller, "OnSettingsChanged", SettingsChangeKind.Theme | SettingsChangeKind.OverlayTheme);
+        Hover();
+        ClockOverlayChecks.Pump(400);
 
         NoteEntryWindow? editor = null;
         NotesViewerWindow? viewer = null;
