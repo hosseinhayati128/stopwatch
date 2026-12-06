@@ -67,6 +67,7 @@ internal sealed partial class DesktopPetMovement
         if (drop || !platforms.Any(platform => platform.Top == grip.Top && platform.Contains(inside)))
         {
             _grip = null;
+            _fallStartY = _y;
             _airPose = AirPose.Drop;
             _velocityY = 72 * _scale;
             _dropThrough = grip.Top - _radius + 6 * _scale;

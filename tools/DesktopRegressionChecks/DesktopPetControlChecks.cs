@@ -14,7 +14,7 @@ using StopwatchOverlay.Desktop.Views;
 using StopwatchOverlay.Platform;
 using PetKey = Avalonia.Input.Key;
 
-internal static class DesktopPetControlChecks
+internal static partial class DesktopPetControlChecks
 {
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly Assembly Desktop = typeof(ControllerWindow).Assembly;
@@ -556,10 +556,13 @@ internal static class DesktopPetControlChecks
                 ClockOverlayChecks.Pump(60);
                 foreach (string pose in new[] { "idle", "control_walk_left", "control_walk_right", "control_land_left",
                     "control_land_right", "control_vertical", "control_drop", "control_settle",
-                    "control_skid_near_left", "control_skid_near_right", "control_skid_far_left", "control_skid_far_right" })
+                    "control_skid_near_left", "control_skid_near_right", "control_skid_far_left", "control_skid_far_right",
+                    "control_tumble_left", "control_tumble_right" })
                 {
                     Call(pet, "Play", pose);
-                    int count = pose.StartsWith("control_skid_") ? 5 : pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 :
+                    bool tumble = pose.StartsWith("control_tumble_");
+                    int count = tumble ? ((double[])type.GetField("_tumbleFrameEnds", Internal)!.GetValue(pet)!).Length :
+                        pose.StartsWith("control_skid_") ? 5 : pose.StartsWith("control_walk") ? 8 : pose == "idle" ? 4 :
                         pose is "control_vertical" or "control_drop" ? 1 : 2;
                     for (int i = 0; i < count; i++)
                     {
@@ -574,7 +577,7 @@ internal static class DesktopPetControlChecks
                             var row = GC.AllocateArray<byte>(side * 8, pinned: true);
                             image.CopyPixels(new PixelRect(0, side - 2, side, 2), Marshal.UnsafeAddrOfPinnedArrayElement(row, 0), row.Length, side * 4);
                             bool planted = Enumerable.Range(0, side).Any(x => row[(side + x) * 4 + 3] >= 48);
-                            bool flight = count == 8 && i % 4 == 3;
+                            bool flight = tumble ? i == count - 1 : pose.StartsWith("control_walk") && i % 4 == 3;
                             Require(planted != flight,
                                 $"Unexpected sandal contact in {pose} frame {i}, size {percent}%, scale {scale}.");
                         }

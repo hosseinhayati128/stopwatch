@@ -26,6 +26,7 @@ internal sealed partial class DesktopPetMovement
         _bottom = Math.Max(_top, area.Bottom - _radius);
         _x = Math.Clamp(start.X + _radius, _left, _right);
         _y = Math.Clamp(start.Y + _radius, _top, _bottom);
+        _fallStartY = _y;
         Surface = _y == _bottom ? DesktopPetSurface.Floor : DesktopPetSurface.Air;
     }
 
@@ -38,6 +39,7 @@ internal sealed partial class DesktopPetMovement
         get
         {
             if (_grip != null) return ("control_grab_", _gripFrame);
+            if (_tumbleTime >= 0) return ("control_tumble_", _tumbleFrame);
             if (_skidTime >= 0) return (_skidFar ? "control_skid_far_" : "control_skid_near_", _skidFrame);
             if (_gather > 0) return (_airPose switch {
                 AirPose.Vertical => "control_vertical", AirPose.Drop => "control_drop", _ => "control_jump_"
@@ -83,11 +85,14 @@ internal sealed partial class DesktopPetMovement
 
         bool interruptTurn = jump || _gather > 0 || _landing > 0 || Surface == DesktopPetSurface.Air ||
             (drop && Surface == DesktopPetSurface.Platform);
-        double travel = StepTurn(dt, horizontal, interruptTurn, walk * _scale);
+        if (jump || (drop && Surface == DesktopPetSurface.Platform) || horizontal == 0 || (horizontal > 0) != FacingRight)
+            _tumbleTime = -1;
+        double travel = _tumbleTime >= 0 ? StepTumble(dt, walk * _scale) : StepTurn(dt, horizontal, interruptTurn, walk * _scale);
         _x = Math.Clamp(_x + travel, _left, _right);
         if (horizontal != 0) FacingRight = horizontal > 0;
         bool wasWalking = Walking;
         Walking = _x != oldX;
+        if (!Walking) _tumbleTime = -1;
         _landing = Math.Max(0, _landing - dt * (Walking ? 1.4 : 1));
 
         if (wasPlaced && Surface == DesktopPetSurface.Air &&
@@ -95,6 +100,7 @@ internal sealed partial class DesktopPetMovement
 
         if (Surface != DesktopPetSurface.Air)
         {
+            _fallStartY = _y;
             bool supported = Surface == DesktopPetSurface.Floor ||
                 platforms.Any(p => p.Top == _y + _radius && p.Contains(_x));
             bool requestDrop = Surface == DesktopPetSurface.Platform && drop;
@@ -117,7 +123,7 @@ internal sealed partial class DesktopPetMovement
             }
             else if (supported)
             {
-                if (_skidTime >= 0) return;
+                if (_skidTime >= 0 || _tumbleTime >= 0) return;
                 // In the drawings the planted sandal sweeps about 84 of 256 source pixels
                 // over a quarter cycle. Scale that stride with the displayed pet.
                 if (!Walking || _landing > 0) _stride = .125;
@@ -146,6 +152,7 @@ internal sealed partial class DesktopPetMovement
         }
 
         _skidTime = -1;
+        _tumbleTime = -1;
         _runDistance = 0;
         _gather = 0;
         _stride = 0;
@@ -183,6 +190,7 @@ internal sealed partial class DesktopPetMovement
                 _y = landing;
                 Surface = landing == _bottom ? DesktopPetSurface.Floor : DesktopPetSurface.Platform;
                 _landing = _velocityY >= 130 * _scale ? (_airPose == AirPose.Running ? .125 : .165) : 0;
+                StartTumbleOnImpact(landing);
                 _dropThrough = double.NegativeInfinity;
                 _launched = false;
                 _velocityY = 0;
