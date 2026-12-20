@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using StopwatchOverlay.Desktop.Platform;
 
 namespace StopwatchOverlay.Desktop.Views;
 
@@ -28,7 +29,7 @@ internal sealed partial class DesktopPetWindow
     private void RefreshLookTimer()
     {
         bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
-        if (IsVisible && !IsKeyboardControlled && (watchingIdle || _isFidgeting || IsSleeping))
+        if (IsVisible && !IsKeyboardControlled && (OperatingSystem.IsWindows() || watchingIdle || _isFidgeting || IsSleeping))
             _lookTimer.Start();
         else
             _lookTimer.Stop();
@@ -38,7 +39,10 @@ internal sealed partial class DesktopPetWindow
     {
         Point? pointer = null;
         if (OperatingSystem.IsWindows() && GetCursorPos(out var cursor))
+        {
             pointer = this.PointToClient(new PixelPoint(cursor.X, cursor.Y));
+            UpdateNativeToolPointer(WindowsPetClickObserver.TopLevelAt(cursor.X, cursor.Y));
+        }
         else if (_x11Display != 0 && XQueryPointer(_x11Display, _x11Root, out _, out _,
             out int x, out int y, out _, out _, out _) != 0)
             pointer = this.PointToClient(new PixelPoint(x, y));

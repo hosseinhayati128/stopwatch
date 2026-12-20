@@ -37,6 +37,16 @@ void Press(SharpHookHotKeyService service, KeyboardHookEventArgs key) =>
 void Release(SharpHookHotKeyService service, KeyCode key) =>
     typeof(SharpHookHotKeyService).GetMethod("OnKeyReleased", Private)?.Invoke(service, new object?[] { null, Key(key) });
 
+if (args.Contains("--desktop-pet-live-layout"))
+{
+    AppBuilder.Configure<FrameSizePreviewApp>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+    Application.Current!.Styles.Add(new Avalonia.Themes.Fluent.FluentTheme());
+    Application.Current.Styles.Add(new StyleInclude(new Uri("avares://StopwatchOverlay.Desktop/"))
+    { Source = new Uri("avares://StopwatchOverlay.Desktop/Styles/AppStyles.axaml") });
+    Check("Luffy opens tools near the screen edge with the controller hidden", DesktopPetControlChecks.RunInstalledLayout);
+    Environment.Exit(failures == 0 ? 0 : 1);
+}
+
 if (args.Contains("--desktop-pet"))
 {
     AppBuilder.Configure<FrameSizePreviewApp>().UsePlatformDetect()

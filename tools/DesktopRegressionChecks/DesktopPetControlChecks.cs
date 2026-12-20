@@ -588,6 +588,79 @@ internal static partial class DesktopPetControlChecks
         finally { pet.Close(); }
     }
 
+    internal static void RunInstalledLayout()
+    {
+        var settings = new AppSettings
+        {
+            ThemeMode = AppThemeCatalog.Nika,
+            DesktopPetSizePercent = 137,
+            DesktopPetUseWasd = true,
+            UiScalePercent = 90
+        };
+        settings.TodoAppearance.Profile = "pixel";
+        Desktop.GetType("StopwatchOverlay.Desktop.ThemeResources")!
+            .GetMethod("ApplyApplication", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [settings.ThemeMode]);
+        var controller = (ControllerWindow)Activator.CreateInstance(typeof(ControllerWindow), Internal, null, [settings], null)!;
+        try
+        {
+            controller.Show();
+            Call(controller, "SetDesktopPetVisible", true);
+            controller.Hide();
+            var pet = (Window)controller.GetType().GetField("_desktopPet", Internal)!.GetValue(controller)!;
+            var area = pet.Screens.Primary!.WorkingArea;
+            var size = PixelSize.FromSize(pet.ClientSize, pet.RenderScaling);
+            pet.Position = new PixelPoint(area.X, area.Bottom - size.Height);
+            ClockOverlayChecks.Pump(100);
+            var popup = (Popup)pet.GetType().GetField("_toolsPopup", Internal)!.GetValue(pet)!;
+            var panel = (Control)popup.Child!;
+            bool IsPanelOnScreen()
+            {
+                return popup.IsOpen && TopLevel.GetTopLevel(panel)?.TryGetPlatformHandle()?.Handle != null
+                    && area.Contains(panel.PointToScreen(default))
+                    && area.Contains(panel.PointToScreen(new Point(panel.Bounds.Width - 1, panel.Bounds.Height - 1)));
+            }
+            void OpenTodos()
+            {
+                Call(controller, "OnHotKeyPressed", null, ShortcutAction.PetCommandLeader);
+                ClockOverlayChecks.Pump(90);
+                Call(controller, "OnCommandKeyPressed", null, ShortcutCommandMap.VK_KEY_T);
+                ClockOverlayChecks.Pump(300);
+            }
+
+            // Windows can see the cursor over the pet while Avalonia has no hit for the current frame.
+            ((Avalonia.Threading.DispatcherTimer)pet.GetType().GetField("_lookTimer", Internal)!.GetValue(pet)!).Stop();
+            Call(pet, "UpdateNativeToolPointer", pet.TryGetPlatformHandle()!.Handle);
+            ClockOverlayChecks.Pump(450);
+            bool nativeHoverOpened = IsPanelOnScreen();
+
+            OpenTodos();
+            Require(IsPanelOnScreen() && panel.FindControl<Control>("TodoPane")!.IsVisible, "The shortcut must open Todos on screen.");
+            // A focus change on the pet must not close a panel opened with a global shortcut.
+            var deactivated = typeof(WindowBase).GetField(nameof(WindowBase.Deactivated), Internal)!;
+            ((EventHandler)deactivated.GetValue(pet)!).Invoke(pet, EventArgs.Empty);
+            ClockOverlayChecks.Pump(100);
+            bool todoKeptOpen = IsPanelOnScreen() && panel.FindControl<Control>("TodoPane")!.IsVisible;
+
+            Require(nativeHoverOpened && todoKeptOpen,
+                $"Native hover must open the toolbar and the shortcut must survive deactivation (hover={nativeHoverOpened}, shortcut={todoKeptOpen}).");
+            var observer = pet.GetType().GetField("_toolsOutsideClicks", Internal)!.GetValue(pet)!;
+            var hook = (Delegate)observer.GetType().GetField("_callback", Internal)!.GetValue(observer)!;
+            var data = GC.AllocateArray<int>(8, pinned: true);
+            void PressAt(PixelPoint position)
+            {
+                data[0] = position.X;
+                data[1] = position.Y;
+                hook.DynamicInvoke(0, (nint)0x0201, Marshal.UnsafeAddrOfPinnedArrayElement(data, 0));
+                ClockOverlayChecks.Pump(50);
+            }
+            PressAt(panel.PointToScreen(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2)));
+            Require(IsPanelOnScreen(), "A click inside the pinned panel must keep it open.");
+            PressAt(new PixelPoint(area.Right - 1, area.Bottom - 1));
+            Require(!popup.IsOpen, "An outside click must dismiss the pinned panel.");
+        }
+        finally { controller.Close(); }
+    }
+
     internal static void RunPetControls()
     {
         var settings = new AppSettings();
@@ -640,7 +713,7 @@ internal static partial class DesktopPetControlChecks
             var panel = (Control)popup.Child!;
             var timerPane = panel.FindControl<StackPanel>("TimerPane")!;
             var todoPane = panel.FindControl<Control>("TodoPane")!;
-            Require(settings.DesktopPetVisible && popup.IsOpen && popup.IsLightDismissEnabled &&
+            Require(settings.DesktopPetVisible && popup.IsOpen &&
                 timerPane.IsVisible && !todoPane.IsVisible && !string.IsNullOrEmpty(panel.FindControl<TextBlock>("Clock")!.Text),
                 "Win+F4, S must reveal Luffy and open the live stopwatch.");
             var popupRoot = TopLevel.GetTopLevel(panel)!;

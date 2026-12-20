@@ -281,6 +281,7 @@ internal sealed partial class DesktopPetWindow
             if (_animationName != Celebration) Play(RestingLoop);
             else if (_feetAligned) AlignVisibleFeet();
         }
+        UpdateNativeToolPointer(0);
         RefreshLookTimer();
     }
 
