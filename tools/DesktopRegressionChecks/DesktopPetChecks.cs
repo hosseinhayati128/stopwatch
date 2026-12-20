@@ -518,8 +518,8 @@ internal static class DesktopPetChecks
 
         var savedTask = ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
             .Single(entry => entry.Text == "From Luffy's hover panel");
-        Require(TodoOrganizationStore.SetPriority(settings.ObsidianVaultFolder, savedTask, 2, settings.NotesSubfolder).Success,
-            "Could not set the fixture task's priority.");
+        Require(TodoOrganizationStore.SaveTodo(settings.ObsidianVaultFolder, savedTask, savedTask.Text, 2,
+            DateTime.Now.AddDays(1), settings.NotesSubfolder).Success, "Could not set the fixture task's priority and deadline.");
         overlay.ReloadTodos();
         Hover();
         ClockOverlayChecks.Pump(400);
@@ -559,14 +559,16 @@ internal static class DesktopPetChecks
             Click("Todos");
             var todoPane = panel.FindControl<TodoFrame>("TodoPane")!;
             var task = todoPane.GetVisualDescendants().OfType<HoldToCompleteCheckBox>().Single();
+            var meter = todoPane.GetVisualDescendants().OfType<TodoHoldMeter>().Single();
             var footer = panel.FindControl<Button>("Manage")!.GetVisualDescendants().OfType<TodoFrame>().SingleOrDefault();
             var paper = nika ? TodoVisuals.Paper(settings.TodoAppearance.Current) : todoPane.FindResource("DialogSurfaceBrush");
             Require(todoPane.IsVisible && todoPane.Background is ISolidColorBrush actualPaper &&
                 paper is ISolidColorBrush expectedPaper && actualPaper.Color == expectedPaper.Color &&
                 panel.FindControl<TodoArtwork>("TodoEmblem")!.IsVisible == nika &&
-                task.GetVisualDescendants().OfType<TodoFrame>().Any() == nika &&
+                ((Grid)task.Parent!).Children.OfType<TodoFrame>().Any() == nika &&
                 (nika ? footer?.Pixel == pixel : footer == null) &&
-                AutomationProperties.GetHelpText(task)!.Contains("Priority 2"),
+                AutomationProperties.GetHelpText(task)!.Contains("Priority 2") && !meter.IsVisible &&
+                todoPane.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Name == "TodoDueLabel"),
                 $"The compact Todo list must use the active paper, task style and saved priority in {theme}/{profile}.");
             if (nika && Environment.GetEnvironmentVariable("STOPWATCH_PET_TOOLS_PREVIEW") is { Length: > 0 } todoPreview)
                 CaptureHoverStrip(surface, panel, Path.ChangeExtension(todoPreview, $"todos.{profile}.png"));
@@ -597,9 +599,33 @@ internal static class DesktopPetChecks
         Require(AutomationProperties.GetName(row) == "From Luffy's hover panel" && !panel.FindControl<StackPanel>("TimerPane")!.IsVisible,
             "Todos must show the saved task in the strip.");
         var todoRoot = TopLevel.GetTopLevel(row)!;
+        var priority = panel.FindControl<StackPanel>("TaskList")!.GetVisualDescendants().OfType<Button>()
+            .Single(button => AutomationProperties.GetName(button)?.StartsWith("Priority 2.") == true);
+        RunningClocksChecks.Pointer(todoRoot, priority, RawPointerEventType.Move);
+        RunningClocksChecks.Pointer(todoRoot, priority, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
+        RunningClocksChecks.Pointer(todoRoot, priority, RawPointerEventType.LeftButtonUp);
+        ClockOverlayChecks.Pump(550);
+        var picker = priority.ContextMenu!;
+        Require(popup.IsOpen && picker.IsOpen, "The priority picker must stay open in Luffy's hover panel.");
+        var choice = picker.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "5"));
+        choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        ClockOverlayChecks.Pump(320);
+        Require(TodoOrganizationStore.Load(settings.ObsidianVaultFolder, settings.NotesSubfolder).GetPriority(savedTask) == 5,
+            "Luffy's priority picker must save to the shared task.");
+        var taskList = panel.FindControl<StackPanel>("TaskList")!;
+        row = taskList.GetVisualDescendants().OfType<HoldToCompleteCheckBox>().Single();
+        Require(AutomationProperties.GetHelpText(row)!.Contains("Priority 5"), "The compact row did not refresh after changing priority.");
+        var meterAfterChange = taskList.GetVisualDescendants().OfType<TodoHoldMeter>().Single();
         RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.Move);
         RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
         Require(row.IsHolding, $"Pressing the todo must start a hold (hovered={row.IsPointerOver}, open={popup.IsOpen}, size={row.Bounds.Size}).");
+        ClockOverlayChecks.Pump(240);
+        Require(meterAfterChange.IsVisible && meterAfterChange.Value is > 0 and < 1, "The hold bar must fill before completion.");
+        RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.LeftButtonUp);
+        Require(!meterAfterChange.IsVisible && meterAfterChange.Value == 0 && row.IsChecked == false,
+            "Releasing early must reset the hold bar and leave the task open.");
+        ClockOverlayChecks.Pump(520);
+        RunningClocksChecks.Pointer(todoRoot, row, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
         var badge = panel.FindControl<Border>("Badge")!;
         var wait = Stopwatch.StartNew();
         while (badge.IsVisible && wait.Elapsed < TimeSpan.FromSeconds(3)) ClockOverlayChecks.Pump(40);
@@ -609,6 +635,13 @@ internal static class DesktopPetChecks
         var count = panel.FindControl<TextBlock>("Count")!.Text;
         Require(saved && !badge.IsVisible && panel.FindControl<TextBlock>("TodoEmpty") is { IsVisible: true, Text: "No open todos." } && Animation(pet) == "celebrate",
             $"Holding a task must complete it (saved={saved}, count={count}, animation={Animation(pet)}, open={popup.IsOpen}).");
+        var showCompleted = panel.FindControl<CheckBox>("ShowCompleted")!;
+        showCompleted.IsChecked = true;
+        ClockOverlayChecks.Pump(30);
+        Require(taskList.GetVisualDescendants().OfType<HoldToCompleteCheckBox>().Any(task =>
+            AutomationProperties.GetName(task) == "From Luffy's hover panel" && task.IsChecked == true) && !badge.IsVisible,
+            "Show completed must reveal the finished task without changing the open count.");
+        showCompleted.IsChecked = false;
         ClockOverlayChecks.Pump(100);
         Click("Manage");
         for (int i = 0; i < 10 && viewer == null; i++) ClockOverlayChecks.Pump(50);

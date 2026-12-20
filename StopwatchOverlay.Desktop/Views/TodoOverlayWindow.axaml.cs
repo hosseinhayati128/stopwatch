@@ -47,7 +47,9 @@ public partial class TodoOverlayWindow : Window
     private PixelPoint _anchor;
 
     public bool IsExpanded { get; private set; }
-    internal IReadOnlyList<(NoteEntry Entry, int Priority)> PendingTodos { get; private set; } = [];
+    internal sealed record TodoListItem(NoteEntry Entry, int Priority, bool InProgress, DateTime? DueAt, TodoDueState DueState);
+    internal sealed record TodoListSnapshot(IReadOnlyList<TodoListItem> Items, int OpenCount, bool Configured, bool CanEdit);
+    internal TodoListSnapshot TodoList { get; private set; } = new([], 0, false, false);
     public event Action? AddTodoRequested;
     internal event Action? TodoCompleted;
 
@@ -274,28 +276,32 @@ public partial class TodoOverlayWindow : Window
             _snapshot = snapshot;
             var scrollOffset = TodoScrollViewer.Offset;
             TodoRows.Children.Clear();
-            PendingTodos = entries.Where(entry => !entry.IsCompleted)
-                .Select(entry => (entry, _organization?.GetPriority(entry) ?? 3)).ToArray();
-            int remaining = PendingTodos.Count;
+            var now = DateTime.Now;
+            var items = entries.Select(entry =>
+            {
+                var dueAt = _organization?.GetDueAt(entry);
+                return new TodoListItem(entry, _organization?.GetPriority(entry) ?? 3,
+                    _organization?.IsInProgress(entry) == true, dueAt, TodoDeadlines.GetState(entry, dueAt, now));
+            }).ToArray();
+            int remaining = items.Count(item => !item.Entry.IsCompleted);
+            TodoList = new(items, remaining, configured, configured && !_deleteInProgress);
             TodoCount.Text = IsNikaTodo ? $"{remaining} open" : remaining == 1 ? "1 task remaining" : $"{remaining} tasks remaining";
             EmptyMessage.IsVisible = visible.Length == 0 && !IsNikaTodo;
             EmptyMessage.Text = !configured ? "Choose a notes folder in Settings to see your todos here."
                 : entries.Length == 0 ? "No todos yet. Add your first task below." : "All done. Turn on Show completed to see finished tasks.";
             UpdateTodoEmptyState(configured,entries.Length,visible.Length);
-            foreach (var entry in visible)
+            foreach (var (entry, priority, inProgress, dueAt, dueState) in items)
             {
+                if (!_settings.TodoOverlayShowCompleted && entry.IsCompleted) continue;
                 var text = Controls.TodoRichText.Create(TodoDetails.Parse(entry.Text).Body, entry.IsCompleted);
                 text.MaxWidth = _organization?.SortMode == "Manual" ? 210 : 230;
                 text.Margin = new Thickness(7, 0, 0, 0);
                 var row = new HoldToCompleteCheckBox { Content = text, IsChecked = entry.IsCompleted, IsEnabled = !_deleteInProgress };
                 row.Classes.Add("todoRow");
-                bool inProgress = _organization?.IsInProgress(entry) == true;
                 AutomationProperties.SetName(row, (inProgress ? "In progress: " : "") + entry.Text);
                 row.ProgressToggleRequested += (_, _) => ToggleProgress(entry);
                 row.IsCheckedChanged += (_, _) => SetTodoCompleted(entry, row.IsChecked == true);
                 var container = new Grid { Tag = entry, RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto"), ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,20"), Margin = new Thickness(0, 0, 0, 6) };
-                DateTime? dueAt = _organization?.GetDueAt(entry);
-                var dueState = TodoDeadlines.GetState(entry, dueAt, DateTime.Now);
                 if (!IsNikaTodo && (dueState is TodoDueState.Soon or TodoDueState.Overdue))
                 {
                     bool dark = AppThemeCatalog.Normalize(_settings.ThemeMode) == AppThemeCatalog.Midnight;
@@ -327,7 +333,7 @@ public partial class TodoOverlayWindow : Window
                     Grid.SetRow(statusBadge, 0); Grid.SetColumn(statusBadge, 3);
                     container.Children.Add(statusBadge);
                 }
-                var badge = CreatePriorityBadge(entry, container);
+                var badge = CreatePriorityBadge(entry, container, priority);
                 Grid.SetColumn(badge, 0);
                 container.Children.Add(badge);
                 if (_organization?.SortMode == "Manual")
@@ -339,7 +345,7 @@ public partial class TodoOverlayWindow : Window
                 Grid.SetColumn(row, 2);
                 var progress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 3, Margin = new Thickness(7, 0, 0, 0), IsHitTestVisible = false, Background = Brushes.Transparent };
                 progress.Bind(ProgressBar.ValueProperty, row.GetObservable(HoldToCompleteCheckBox.HoldProgressProperty));
-                progress.Foreground = PriorityBrush(_organization?.GetPriority(entry) ?? 3);
+                progress.Foreground = PriorityBrush(priority);
                 Grid.SetColumn(progress, 2); Grid.SetRow(progress, 1);
                 container.Children.Add(progress);
                 container.ContextMenu = CreateTaskContextMenu(entry, Linked(entry));
@@ -362,7 +368,7 @@ public partial class TodoOverlayWindow : Window
 
     private static readonly string[] PriorityTitles = Enumerable.Range(1, 10).Select(level => level.ToString()).ToArray();
 
-    private IBrush PriorityBrush(int priority)
+    internal IBrush PriorityBrush(int priority)
     {
         if (IsNikaTodo) return TodoVisuals.Priority(priority);
         bool dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
@@ -372,9 +378,8 @@ public partial class TodoOverlayWindow : Window
         return new SolidColorBrush(Color.Parse(colors[Math.Clamp(priority, 1, 10) - 1]));
     }
 
-    private Button CreatePriorityBadge(NoteEntry entry, Grid card)
+    private Button CreatePriorityBadge(NoteEntry entry, Grid card, int priority)
     {
-        int priority = _organization?.GetPriority(entry) ?? 3;
         var color = PriorityBrush(priority);
         var label = new TextBlock { Text = PriorityTitles[priority - 1], FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = color, HorizontalAlignment = HorizontalAlignment.Center };
         var badge = new Button { IsEnabled = !_deleteInProgress, Content = label, Width = 30, Height = 26, MinHeight = 26, Padding = new Thickness(3, 1), Margin = new Thickness(0, 3, 7, 0), VerticalAlignment = VerticalAlignment.Top };
@@ -382,12 +387,27 @@ public partial class TodoOverlayWindow : Window
         AutomationProperties.SetName(badge, $"Priority {priority}. Change priority for {entry.Text}");
         if (IsNikaTodo) TodoTaskHoverHint.AttachPriority(badge, card, _settings, priority);
         else ToolTip.SetTip(badge, "Priority " + priority + " · 1 is highest · Click to change");
+        var menu = CreatePriorityMenu(badge, priority, selected => SetTodoPriority(entry, selected));
+        badge.ContextMenu = menu;
+        badge.Click += (_, _) => menu.Open(badge);
+        return badge;
+    }
+
+    internal ContextMenu CreatePriorityMenu(Button badge, int priority, Action<int> select, bool compact = false)
+    {
         var menu = new ContextMenu();
         ControlTheme? optionTheme = null;
         if (IsNikaTodo)
         {
             menu.Theme = (ControlTheme)this.FindResource("TodoPriorityPicker")!;
             optionTheme = (ControlTheme)this.FindResource("TodoPriorityOption")!;
+            if (compact)
+            {
+                // Luffy's popup lives outside this window's resource tree.
+                foreach (var resource in Resources)
+                    if (resource.Key is string key && key.StartsWith("TaskMenu", StringComparison.Ordinal))
+                        menu.Resources[key] = resource.Value;
+            }
             menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
             menu.PlacementTarget = badge;
             menu.VerticalOffset = 4;
@@ -409,17 +429,15 @@ public partial class TodoOverlayWindow : Window
                 marker.Margin = default;
                 item.Icon = marker;
                 item.Theme = optionTheme;
-                item.ToggleType = MenuItemToggleType.Radio;
-                item.IsChecked = level == priority;
-                AutomationProperties.SetName(item, $"Priority {level}");
             }
-            item.Click += (_, _) => { menu.Close(); SaveOrganization(TodoOrganizationStore.SetPriority(_settings.ObsidianVaultFolder, entry, selected, _settings.NotesSubfolder)); };
+            item.ToggleType = MenuItemToggleType.Radio;
+            item.IsChecked = level == priority;
+            AutomationProperties.SetName(item, $"Priority {level}");
+            item.Click += (_, _) => { menu.Close(); select(selected); };
             menu.Items.Add(item);
         }
         TrackTaskMenu(menu);
-        badge.ContextMenu = menu;
-        badge.Click += (_, _) => menu.Open(badge);
-        return badge;
+        return menu;
     }
 
     private static void NavigatePriorityPicker(object? sender, KeyEventArgs e)
@@ -441,21 +459,30 @@ public partial class TodoOverlayWindow : Window
         e.Handled = true;
     }
 
-    private void ToggleProgress(NoteEntry entry)
+    internal string? SetTodoPriority(NoteEntry entry, int priority) =>
+        SaveOrganization(TodoOrganizationStore.SetPriority(_settings.ObsidianVaultFolder, entry, priority, _settings.NotesSubfolder));
+
+    internal string? ToggleProgress(NoteEntry entry)
     {
-        if (_closed || _deleteInProgress || entry.IsCompleted) return;
+        if (_closed || _deleteInProgress || entry.IsCompleted) return null;
         CrashLogger.RecordUiAction("Toggle todo progress");
         var organization = TodoOrganizationStore.Load(_settings.ObsidianVaultFolder, _settings.NotesSubfolder);
-        SaveOrganization(TodoOrganizationStore.SetInProgress(_settings.ObsidianVaultFolder, entry,
+        return SaveOrganization(TodoOrganizationStore.SetInProgress(_settings.ObsidianVaultFolder, entry,
             !organization.IsInProgress(entry), _settings.NotesSubfolder));
     }
 
-    private void SaveOrganization(NoteSyncResult result)
+    private string? SaveOrganization(NoteSyncResult result)
     {
-        if (!result.Success) { ShowError(result.Message ?? "Could not save todo organization."); return; }
+        if (!result.Success)
+        {
+            string message = result.Message ?? "Could not save todo organization.";
+            ShowError(message);
+            return message;
+        }
         ShowSaveResult();
         _snapshot = null;
         ReloadTodos();
+        return null;
     }
 
     private void MoveTodo(NoteEntry source, NoteEntry target, bool after)

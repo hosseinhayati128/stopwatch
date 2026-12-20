@@ -83,9 +83,7 @@ public partial class ControllerWindow
             tools.Transport.IsEnabled = timer != null && StartStopButton.IsEnabled;
             tools.Lap.IsEnabled = timer != null && LapButton.IsEnabled;
             tools.SwitchTimer.IsEnabled = _timerManager.Count > 1;
-            if (_todoOverlayWindow is { } overlay)
-                tools.SetTodos(overlay.PendingTodos, string.IsNullOrWhiteSpace(_settings.ObsidianVaultFolder)
-                    ? "Choose a notes folder in Settings." : "No open todos.");
+            if (_todoOverlayWindow is { } overlay) tools.SetTodos(overlay);
         };
         tools.Transport.Click += (_, _) =>
         {
@@ -94,12 +92,7 @@ public partial class ControllerWindow
         tools.Lap.Click += (_, _) => { if (LapButton.IsEnabled) AddLap(); };
         tools.SwitchTimer.Click += (_, _) => { pet.HideTools(); OpenTimerPicker(); };
         tools.Compose.Click += (_, _) => { pet.HideTools(); OpenTodoEntry(); };
-        tools.CompleteRequested += entry =>
-        {
-            var notice = EnsureTodoOverlay().SetTodoCompleted(entry, true);
-            tools.TodoNotice.Text = notice;
-            tools.TodoNotice.IsVisible = !string.IsNullOrEmpty(notice);
-        };
+        tools.FullList.Click += (_, _) => { pet.HideTools(); OpenTodosFromDesktopPet(); };
         tools.Manage.Click += (_, _) =>
         {
             pet.HideTools();

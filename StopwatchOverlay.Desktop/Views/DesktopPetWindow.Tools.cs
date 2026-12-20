@@ -35,11 +35,15 @@ internal sealed partial class DesktopPetWindow
         surface.PointerExited += (_, _) => DelayTools(450);
         Tools.PointerEntered += (_, _) => _hoverDelay.Stop();
         Tools.PointerExited += (_, _) => DelayTools(450);
+        Tools.TodoMenuClosed += () =>
+        {
+            if (_toolsPopup.IsOpen && !Tools.IsPointerOver) DelayTools(450);
+        };
         _hoverDelay.Tick += (_, _) =>
         {
             _hoverDelay.Stop();
             if (surface.IsPointerOver && !_toolsPopup.IsOpen) ShowTools();
-            else if (!surface.IsPointerOver && !Tools.IsPointerOver) HideTools();
+            else if (!surface.IsPointerOver && !Tools.IsPointerOver && !Tools.HasOpenTodoMenu) HideTools();
         };
         _toolsPopup.Opened += (_, _) => ApplyToolCaptureAffinity();
         Tools.LayoutUpdated += (_, _) =>
@@ -110,7 +114,7 @@ internal sealed partial class DesktopPetWindow
 
     private void OnToolsKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || !_toolsPopup.IsOpen) return;
+        if (e.Key != Key.Escape || !_toolsPopup.IsOpen || Tools.HasOpenTodoMenu) return;
         HideTools();
         e.Handled = true;
     }

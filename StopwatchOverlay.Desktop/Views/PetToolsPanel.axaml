@@ -124,14 +124,14 @@
               <Setter Property="FontFamily" Value="{x:Static art:TodoVisuals.HeadingFont}"/>
               <Setter Property="Foreground" Value="{x:Static art:TodoVisuals.Ivory}"/>
             </Style>
-            <Style Selector="Button#Manage"><Setter Property="MinHeight" Value="30"/></Style>
+            <Style Selector="Button#Manage, Button#FullList"><Setter Property="MinHeight" Value="30"/></Style>
           </art:TodoFrame.Styles>
           <Grid RowDefinitions="Auto,Auto">
             <Grid Classes="todoHeader">
               <art:TodoArtwork x:Name="TodoHeaderArt" Kind="Header" Opacity="0.65" IsVisible="False"/>
               <StackPanel Orientation="Horizontal" Spacing="8" Margin="11,6">
                 <art:TodoArtwork x:Name="TodoEmblem" Width="28" Height="28" IsVisible="False"/>
-                <TextBlock Classes="todoHeading" Text="Open todos" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TodoHeading" Classes="todoHeading" Text="Open todos" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
             </Grid>
             <Grid Grid.Row="1">
@@ -143,8 +143,14 @@
                 </ScrollViewer>
                 <TextBlock x:Name="TodoEmpty" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" Margin="3,7"/>
                 <TextBlock x:Name="TodoNotice" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" IsVisible="False"/>
-                <Button x:Name="Manage" Classes="primary" Content="Manage todos" Padding="8,4"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                <CheckBox x:Name="ShowCompleted" Content="Show completed" FontSize="12" MinHeight="24" Padding="0"
+                          Foreground="{DynamicResource PrimaryTextBrush}"/>
+                <Grid ColumnDefinitions="*,Auto">
+                  <Button x:Name="Manage" Classes="primary" Content="Manage todos" Padding="8,4"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                  <Button x:Name="FullList" Grid.Column="1" Content="Full list" Margin="6,0,0,0" Padding="8,4"
+                          AutomationProperties.Name="Open full to-do list"/>
+                </Grid>
               </StackPanel>
             </Grid>
           </Grid>
