@@ -138,6 +138,14 @@
               <art:TodoArtwork x:Name="TodoMap" Kind="Background" Opacity="0.65" IsVisible="False"/>
               <art:TodoMuralArtwork x:Name="TodoMural" IsVisible="False"/>
               <StackPanel Margin="10,8" Spacing="7">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <RadioButton x:Name="AllTab" Classes="todoListTab" GroupName="PetTodoListDate" Content="All" IsChecked="True"/>
+                    <RadioButton x:Name="TodayTab" Classes="todoListTab" GroupName="PetTodoListDate" Content="Today"/>
+                  </StackPanel>
+                  <Button x:Name="AddTodayTodo" Grid.Column="1" Content="Add task" Padding="6,2"
+                          IsVisible="{Binding #TodayTab.IsChecked}" AutomationProperties.Name="Add task to Today"/>
+                </Grid>
                 <ScrollViewer x:Name="TodoScroll" MaxHeight="144" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                   <StackPanel x:Name="TaskList"/>
                 </ScrollViewer>

@@ -94,6 +94,11 @@
             <art:TodoArtwork x:Name="TodoMap" Kind="Background" IsVisible="False"/>
             <art:TodoMuralArtwork x:Name="TodoMural" IsVisible="False"/>
             <Grid x:Name="TodoContentGrid" RowDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                <StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6" IsVisible="{Binding #TodoOptionsRow.IsVisible}">
+                    <RadioButton x:Name="AllTab" Classes="todoListTab" GroupName="TodoListDate" Content="All" IsChecked="True"/>
+                    <RadioButton x:Name="TodayTab" Classes="todoListTab" GroupName="TodoListDate" Content="Today"/>
+                </StackPanel>
                 <Grid x:Name="TodoOptionsRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,8">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10" Grid.ColumnSpan="2">
                         <TextBlock Text="Sort" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
@@ -105,6 +110,7 @@
                               Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"/>
 
                 </Grid>
+                </StackPanel>
                 <ScrollViewer x:Name="TodoScrollViewer" Grid.Row="1" ClipToBounds="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock x:Name="EmptyMessage" Text="No todos yet. Add your first task below." TextWrapping="Wrap"
@@ -181,7 +187,7 @@
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="AddClicked">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Path Width="12" Height="12" Data="M 6,0 L 6,12 M 0,6 L 12,6" Stroke="{DynamicResource OnActionTextBrush}" StrokeThickness="1.8"/>
-                        <TextBlock Text="Add todo"/>
+                        <TextBlock x:Name="AddTodoLabel" Text="Add todo"/>
                     </StackPanel>
                 </Button>
                 <TextBlock x:Name="ShortcutHint" Grid.Row="5" FontSize="11" Margin="0,10,0,0"

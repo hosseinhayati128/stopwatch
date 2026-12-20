@@ -91,7 +91,13 @@ public partial class ControllerWindow
         };
         tools.Lap.Click += (_, _) => { if (LapButton.IsEnabled) AddLap(); };
         tools.SwitchTimer.Click += (_, _) => { pet.HideTools(); OpenTimerPicker(); };
-        tools.Compose.Click += (_, _) => { pet.HideTools(); OpenTodoEntry(); };
+        tools.Compose.Click += (_, _) =>
+        {
+            bool addToToday = tools.IsShowingToday;
+            pet.HideTools();
+            OpenTodoEntry(addToToday);
+        };
+        tools.AddTodayTodo.Click += (_, _) => { pet.HideTools(); OpenTodoEntry(addToToday: true); };
         tools.FullList.Click += (_, _) => { pet.HideTools(); OpenTodosFromDesktopPet(); };
         tools.Manage.Click += (_, _) =>
         {

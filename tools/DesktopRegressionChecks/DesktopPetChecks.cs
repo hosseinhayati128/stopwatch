@@ -419,7 +419,7 @@ internal static class DesktopPetChecks
         void Hover() => RunningClocksChecks.Pointer(pet, surface, RawPointerEventType.Move);
         void Click(string name)
         {
-            var button = panel.FindControl<Button>(name)!;
+            var button = panel.FindControl<Control>(name)!;
             var root = TopLevel.GetTopLevel(panel)!;
             RunningClocksChecks.Pointer(root, button, RawPointerEventType.Move);
             RunningClocksChecks.Pointer(root, button, RawPointerEventType.LeftButtonDown, RawInputModifiers.LeftMouseButton);
@@ -506,8 +506,10 @@ internal static class DesktopPetChecks
             if (window is NoteEntryWindow entry) editor = entry;
             if (window is NotesViewerWindow notes) viewer = notes;
         });
-        Click("Compose");
-        Require(!popup.IsOpen && editor?.IsVisible == true, "Compose must open the todo editor.");
+        Click("Todos");
+        Click("TodayTab");
+        Click("AddTodayTodo");
+        Require(!popup.IsOpen && editor?.IsVisible == true, "Add task from Today must open the todo editor.");
         var todoEditor = editor!;
         todoEditor.FindControl<TextBox>("NoteInputBox")!.Text = "From Luffy's hover panel";
         todoEditor.FindControl<Button>("SaveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -518,6 +520,25 @@ internal static class DesktopPetChecks
 
         var savedTask = ObsidianNotesSync.LoadAllNotes(settings.ObsidianVaultFolder, settings.NotesSubfolder)
             .Single(entry => entry.Text == "From Luffy's hover panel");
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        Require(TodoOrganizationStore.Load(settings.ObsidianVaultFolder, settings.NotesSubfolder).IsOnToday(savedTask, today),
+            "A task saved directly to Today must appear in both Today and the main list.");
+        var mainRows = overlay.FindControl<StackPanel>("TodoRows")!;
+        Grid? FindMainTask() => mainRows.Children.OfType<Grid>().SingleOrDefault(card => Equals(card.Tag, savedTask));
+        overlay.FindControl<RadioButton>("TodayTab")!.IsChecked = true;
+        var todayCard = FindMainTask();
+        Require(todayCard != null, "A task created in Luffy's Today must appear in the main Today tab.");
+        todayCard!.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Remove from Today"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Require(FindMainTask() == null, "Removing a task from Today must hide it from Today.");
+        overlay.FindControl<RadioButton>("TodayTab")!.IsChecked = false;
+        overlay.FindControl<RadioButton>("AllTab")!.IsChecked = true;
+        var allCard = FindMainTask();
+        Require(allCard != null, "Removing a task from Today must leave it in All.");
+        allCard!.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Add to Today"))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Require(TodoOrganizationStore.Load(settings.ObsidianVaultFolder, settings.NotesSubfolder).IsOnToday(savedTask, today),
+            "The main task menu did not add the shared task back to Today.");
         Require(TodoOrganizationStore.SaveTodo(settings.ObsidianVaultFolder, savedTask, savedTask.Text, 2,
             DateTime.Now.AddDays(1), settings.NotesSubfolder).Success, "Could not set the fixture task's priority and deadline.");
         overlay.ReloadTodos();
@@ -525,6 +546,11 @@ internal static class DesktopPetChecks
         ClockOverlayChecks.Pump(400);
         Require(popup.IsOpen && panel.FindControl<Border>("Badge")!.IsVisible &&
             panel.FindControl<TextBlock>("Count")!.Text == "1", "The badge must count pending todos after a save.");
+        Click("Todos");
+        Click("AllTab");
+        Require(panel.FindControl<RadioButton>("TodayTab")!.IsChecked == false,
+            "The All tab must deselect Today while Luffy's popup is open.");
+        Click("Todos");
         var toolbar = panel.FindControl<TodoFrame>("ToolRow")!;
         string originalTheme = settings.ThemeMode, originalProfile = settings.TodoAppearance.Profile;
         var appearances = AppThemeCatalog.All.Select(theme => (theme, "classic"))

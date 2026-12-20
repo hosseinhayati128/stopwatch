@@ -32,6 +32,7 @@ public partial class NoteEntryWindow : Window
     private bool _savedWithWarning;
     private Func<string, NoteSyncResult>? _saveDetail;
     internal event Action<string?>? TodoSavedLocally;
+    internal bool AddToToday { get; init; }
     internal event Action? QuickNoteSaved;
 
     public NoteEntryWindow() : this(NoteType.Note, new AppSettings())
@@ -242,7 +243,7 @@ public partial class NoteEntryWindow : Window
             DateTime entryTimestamp = _originalEntry?.Timestamp ?? new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
             string vaultFolder = _settings.ObsidianVaultFolder;
             bool hasVault = !string.IsNullOrWhiteSpace(vaultFolder) && Directory.Exists(vaultFolder);
-            if (!hasVault && (_isEditing || !_settings.TelegramEnabled || dueAt.HasValue || children?.Count > 0 || (_noteType != NoteType.Note && _settings.HabiticaEnabled) || (_noteType == NoteType.Todo && priority != 3)))
+            if (!hasVault && (AddToToday || _isEditing || !_settings.TelegramEnabled || dueAt.HasValue || children?.Count > 0 || (_noteType != NoteType.Note && _settings.HabiticaEnabled) || (_noteType == NoteType.Todo && priority != 3)))
             {
                 var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
                 { Title = "Select Obsidian Vault Folder", AllowMultiple = false });
@@ -270,7 +271,8 @@ public partial class NoteEntryWindow : Window
                         _originalEntry = after; // Keep retries from appending a second local copy.
                     }
                     if (_noteType == NoteType.Todo)
-                        return TodoOrganizationStore.SaveTodo(vaultFolder, before ?? after, text, priority, dueAt, _settings.NotesSubfolder, insertAtTop: wasEditing ? null : _insertAtTop);
+                        return TodoOrganizationStore.SaveTodo(vaultFolder, before ?? after, text, priority, dueAt, _settings.NotesSubfolder,
+                            insertAtTop: wasEditing ? null : _insertAtTop, addToToday: AddToToday ? DateOnly.FromDateTime(now) : null);
                     if (before != null)
                         return ObsidianNotesSync.UpdateEntryText(vaultFolder, before, text, _settings.NotesSubfolder);
                     return new NoteSyncResult(true, "");

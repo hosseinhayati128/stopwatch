@@ -64,12 +64,12 @@ internal static class TodoTaskMenuPreview
                     {
                         var commands = menu.Items.OfType<MenuItem>().ToArray();
                         string[] expected = state switch {
-                            "off" => ["Edit task", "Add", "Delete"], "link" => ["Edit task", "Add", "Link", "Delete"],
-                            _ => ["Edit task", "Add", "Relink", "Delete"]
+                            "off" => ["Edit task", "Add", "Add to Today", "Delete"], "link" => ["Edit task", "Add", "Add to Today", "Link", "Delete"],
+                            _ => ["Edit task", "Add", "Add to Today", "Relink", "Delete"]
                         };
                         Require(menu.IsOpen && commands.Select(i => i.Header).SequenceEqual(expected), $"Wrong task menu for {state}");
                         Require(menu.Items[^2] is Separator, "Delete is missing its divider");
-                        var add = commands[1];
+                        var add = commands.Single(item => Equals(item.Header, "Add"));
                         var children = add.Items.OfType<MenuItem>().ToArray();
                         Require(children.Select(i => i.Header).SequenceEqual(new[] { "Note", "Subtask" }), "Wrong Add commands");
                         add.IsSubMenuOpen = true;
@@ -95,7 +95,8 @@ internal static class TodoTaskMenuPreview
                             }
                             else
                             {
-                                commands[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                                commands.Single(item => Equals(item.Header, state == "link" ? "Link" : "Relink"))
+                                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                                 var panel = overlay.FindControl<Border>("TelegramLinkPanel")!;
                                 var taskName = string.Concat(FormattedTodoText.Parse(((NoteEntry)row.Tag!).Text).Select(p => p.Text));
                                 Require(!menu.IsOpen && panel.IsVisible && panel.GetVisualDescendants().OfType<TextBlock>()

@@ -281,8 +281,8 @@ public partial class TodoOverlayWindow
         bool complete=configured&&total>0;
         var stack=new StackPanel {Spacing=12,MaxWidth=290,Margin=new Thickness(10,16)};
         stack.Children.Add(new TodoStateGlyph {Complete=complete,Pixel=_settings.TodoAppearance.IsPixel,Ink=TodoVisuals.Ink(TodoLook),Width=78,Height=78,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,8)});
-        stack.Children.Add(new TextBlock {Text=!configured?"Your task journal":complete?"All done.":"No todos yet.",FontFamily=TodoVisuals.HeadingFont,FontSize=28,Foreground=TodoVisuals.Ink(TodoLook),TextAlignment=TextAlignment.Center});
-        stack.Children.Add(new TextBlock {Text=!configured?"Choose a notes folder in Settings to see your todos here.":complete?"Turn on Show completed\nto see finished tasks.":"Add your first task below.",FontFamily=TodoVisuals.BodyFont,FontSize=15,Foreground=TodoVisuals.Ink(TodoLook),TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center});
+        stack.Children.Add(new TextBlock {Text=!configured?"Your task journal":complete?"All done.":IsShowingToday?"No tasks for Today.":"No todos yet.",FontFamily=TodoVisuals.HeadingFont,FontSize=28,Foreground=TodoVisuals.Ink(TodoLook),TextAlignment=TextAlignment.Center});
+        stack.Children.Add(new TextBlock {Text=!configured?"Choose a notes folder in Settings to see your todos here.":complete?"Turn on Show completed\nto see finished tasks.":IsShowingToday?"Add a task below or choose Add to Today from a task’s menu in All.":"Add your first task below.",FontFamily=TodoVisuals.BodyFont,FontSize=15,Foreground=TodoVisuals.Ink(TodoLook),TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center});
         TodoEmptyStateHost.Content=stack;
     }
 

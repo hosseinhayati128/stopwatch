@@ -8,6 +8,30 @@
         <Setter Property="FontSize" Value="14"/>
     </Style>
 
+    <Style Selector="RadioButton.todoListTab">
+        <Setter Property="MinWidth" Value="64"/>
+        <Setter Property="Padding" Value="9,4"/>
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                  Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2"
+                                  Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Center"/>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.todoListTab:pointerover">
+        <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.todoListTab:checked">
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
     <!-- Modern Buttons -->
     <Style Selector="Button">
         <Setter Property="HorizontalContentAlignment" Value="Center"/>

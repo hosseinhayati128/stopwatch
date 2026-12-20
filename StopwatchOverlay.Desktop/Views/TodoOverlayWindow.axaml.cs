@@ -47,9 +47,10 @@ public partial class TodoOverlayWindow : Window
     private PixelPoint _anchor;
 
     public bool IsExpanded { get; private set; }
-    internal sealed record TodoListItem(NoteEntry Entry, int Priority, bool InProgress, DateTime? DueAt, TodoDueState DueState);
+    internal sealed record TodoListItem(NoteEntry Entry, int Priority, bool InProgress, DateTime? DueAt, TodoDueState DueState, bool OnToday);
     internal sealed record TodoListSnapshot(IReadOnlyList<TodoListItem> Items, int OpenCount, bool Configured, bool CanEdit);
     internal TodoListSnapshot TodoList { get; private set; } = new([], 0, false, false);
+    internal bool IsShowingToday => TodayTab.IsChecked == true;
     public event Action? AddTodoRequested;
     internal event Action? TodoCompleted;
 
@@ -107,6 +108,14 @@ public partial class TodoOverlayWindow : Window
         };
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _refreshTimer.Tick += async (_, _) => { ReloadTodos(); await SynchronizeTelegramAsync(); };
+        TodayTab.IsCheckedChanged += (_, _) =>
+        {
+            CancelInteractions();
+            _openTaskMenu?.Close();
+            AddTodoLabel.Text = IsShowingToday ? "Add to Today" : "Add todo";
+            TodoScrollViewer.Offset = default;
+            ReloadTodos();
+        };
         ShowCompletedToggle.IsChecked = _settings.TodoOverlayShowCompleted;
         ShowCompletedToggle.IsCheckedChanged += (_, _) =>
         {
@@ -266,33 +275,39 @@ public partial class TodoOverlayWindow : Window
             bool Linked(NoteEntry entry) => links.Contains(entry);
             UpdateTelegramNotice(configured && !string.IsNullOrWhiteSpace(_settings.TelegramBotToken) &&
                 !string.IsNullOrWhiteSpace(_settings.TelegramChatId), pending, entries.Any(entry => !Linked(entry)));
-            var visible = entries.Where(entry => _settings.TodoOverlayShowCompleted || !entry.IsCompleted).ToArray();
+            var now = DateTime.Now;
+            var today = DateOnly.FromDateTime(now);
+            bool showToday = IsShowingToday;
             var taskDetails = new Dictionary<NoteEntry, HabiticaTaskDetails>();
             foreach (var entry in entries) taskDetails[entry] = HabiticaIntegration.Current.GetDetails(_settings, entry);
             string snapshot = _settings.ObsidianVaultFolder + "|" + _settings.NotesSubfolder + "|" + DetailAccount() + "|" + (_organization?.SortMode ?? "Priority") + "|" + configured + "|" + _deleteInProgress + "|" + _settings.TodoOverlayShowCompleted + "|" + _settings.TelegramEnabled +
-                string.Join("\n", entries.Select(entry => $"{entry.Timestamp:O}|{entry.IsCompleted}|{Linked(entry)}|{_organization?.GetPriority(entry) ?? 3}|{_organization?.IsInProgress(entry)}|{_organization?.GetDueAt(entry):O}|{TodoDeadlines.GetState(entry, _organization?.GetDueAt(entry), DateTime.Now)}|{entry.Text}"));
+                $"|{showToday}|{today:O}|" +
+                string.Join("\n", entries.Select(entry => $"{entry.Timestamp:O}|{entry.IsCompleted}|{Linked(entry)}|{_organization?.GetPriority(entry) ?? 3}|{_organization?.IsInProgress(entry)}|{_organization?.GetDueAt(entry):O}|{TodoDeadlines.GetState(entry, _organization?.GetDueAt(entry), now)}|{_organization?.IsOnToday(entry, today)}|{entry.Text}"));
             snapshot += System.Text.Json.JsonSerializer.Serialize(taskDetails.Values.Select(details => details.Children));
             if (_snapshot == snapshot) return;
             _snapshot = snapshot;
             var scrollOffset = TodoScrollViewer.Offset;
             TodoRows.Children.Clear();
-            var now = DateTime.Now;
             var items = entries.Select(entry =>
             {
                 var dueAt = _organization?.GetDueAt(entry);
                 return new TodoListItem(entry, _organization?.GetPriority(entry) ?? 3,
-                    _organization?.IsInProgress(entry) == true, dueAt, TodoDeadlines.GetState(entry, dueAt, now));
+                    _organization?.IsInProgress(entry) == true, dueAt, TodoDeadlines.GetState(entry, dueAt, now),
+                    _organization?.IsOnToday(entry, today) == true);
             }).ToArray();
             int remaining = items.Count(item => !item.Entry.IsCompleted);
             TodoList = new(items, remaining, configured, configured && !_deleteInProgress);
+            var selected = items.Where(item => !showToday || item.OnToday).ToArray();
+            var visible = selected.Where(item => _settings.TodoOverlayShowCompleted || !item.Entry.IsCompleted).ToArray();
+            remaining = selected.Count(item => !item.Entry.IsCompleted);
             TodoCount.Text = IsNikaTodo ? $"{remaining} open" : remaining == 1 ? "1 task remaining" : $"{remaining} tasks remaining";
             EmptyMessage.IsVisible = visible.Length == 0 && !IsNikaTodo;
             EmptyMessage.Text = !configured ? "Choose a notes folder in Settings to see your todos here."
-                : entries.Length == 0 ? "No todos yet. Add your first task below." : "All done. Turn on Show completed to see finished tasks.";
-            UpdateTodoEmptyState(configured,entries.Length,visible.Length);
-            foreach (var (entry, priority, inProgress, dueAt, dueState) in items)
+                : selected.Length == 0 ? (showToday ? "Add a task below or choose Add to Today from a task’s menu in All." : "No todos yet. Add your first task below.")
+                : "All done. Turn on Show completed to see finished tasks.";
+            UpdateTodoEmptyState(configured,selected.Length,visible.Length);
+            foreach (var (entry, priority, inProgress, dueAt, dueState, onToday) in visible)
             {
-                if (!_settings.TodoOverlayShowCompleted && entry.IsCompleted) continue;
                 var text = Controls.TodoRichText.Create(TodoDetails.Parse(entry.Text).Body, entry.IsCompleted);
                 text.MaxWidth = _organization?.SortMode == "Manual" ? 210 : 230;
                 text.Margin = new Thickness(7, 0, 0, 0);
@@ -348,9 +363,9 @@ public partial class TodoOverlayWindow : Window
                 progress.Foreground = PriorityBrush(priority);
                 Grid.SetColumn(progress, 2); Grid.SetRow(progress, 1);
                 container.Children.Add(progress);
-                container.ContextMenu = CreateTaskContextMenu(entry, Linked(entry));
-                row.ContextMenu = CreateTaskContextMenu(entry, Linked(entry));
-                text.ContextMenu = CreateTaskContextMenu(entry, Linked(entry), text.ContextMenu);
+                container.ContextMenu = CreateTaskContextMenu(entry, Linked(entry), onToday);
+                row.ContextMenu = CreateTaskContextMenu(entry, Linked(entry), onToday);
+                text.ContextMenu = CreateTaskContextMenu(entry, Linked(entry), onToday, text.ContextMenu);
                 container.Children.Add(row);
                 AddDetailControls(container, entry, TodoDetails.Parse(entry.Text), taskDetails[entry].Children);
                 StyleTodoRow(container, row, text, badge, entry, dueState);
@@ -462,6 +477,10 @@ public partial class TodoOverlayWindow : Window
     internal string? SetTodoPriority(NoteEntry entry, int priority) =>
         SaveOrganization(TodoOrganizationStore.SetPriority(_settings.ObsidianVaultFolder, entry, priority, _settings.NotesSubfolder));
 
+    internal string? SetTodoToday(NoteEntry entry, bool included) =>
+        SaveOrganization(TodoOrganizationStore.SetToday(_settings.ObsidianVaultFolder, entry,
+            DateOnly.FromDateTime(DateTime.Now), included, _settings.NotesSubfolder));
+
     internal string? ToggleProgress(NoteEntry entry)
     {
         if (_closed || _deleteInProgress || entry.IsCompleted) return null;
@@ -520,7 +539,7 @@ public partial class TodoOverlayWindow : Window
         CancelDrag();
     }
 
-    private ContextMenu CreateTaskContextMenu(NoteEntry entry, bool linked, ContextMenu? menu = null)
+    private ContextMenu CreateTaskContextMenu(NoteEntry entry, bool linked, bool onToday, ContextMenu? menu = null)
     {
         menu ??= new ContextMenu();
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
@@ -545,6 +564,9 @@ public partial class TodoOverlayWindow : Window
             add.Items.Add(item);
         }
         menu.Items.Add(add);
+        var today = new MenuItem { Header = onToday ? "Remove from Today" : "Add to Today" };
+        today.Click += (_, e) => { e.Handled = true; menu.Close(); SetTodoToday(entry, !onToday); };
+        menu.Items.Add(today);
         if (_settings.TelegramEnabled)
         {
             var link = new MenuItem { Header = linked ? "Relink" : "Link" };

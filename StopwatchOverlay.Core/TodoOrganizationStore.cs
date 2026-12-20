@@ -13,15 +13,19 @@ public sealed class TodoOrganization
     private readonly Dictionary<string, DateTime> dueTimes;
     private readonly Dictionary<string, string> aliases;
     private readonly HashSet<string> inProgress;
+    private readonly DateOnly? todayDate;
+    private readonly HashSet<string> todayTasks;
     public string SortMode { get; }
 
-    internal TodoOrganization(string sortMode, Dictionary<string, int> priorities, List<string> manualOrder, Dictionary<string, DateTime>? dueTimes = null, Dictionary<string, string>? aliases = null, HashSet<string>? inProgress = null)
+    internal TodoOrganization(string sortMode, Dictionary<string, int> priorities, List<string> manualOrder, Dictionary<string, DateTime>? dueTimes = null, Dictionary<string, string>? aliases = null, HashSet<string>? inProgress = null, DateOnly? todayDate = null, HashSet<string>? todayTasks = null)
     {
         SortMode = sortMode;
         this.priorities = priorities;
         this.dueTimes = dueTimes ?? new();
         this.aliases = aliases ?? new();
         this.inProgress = inProgress ?? new();
+        this.todayDate = todayDate;
+        this.todayTasks = todayTasks ?? new();
         positions = manualOrder.Select((key, index) => (key, index)).ToDictionary(p => p.key, p => p.index);
     }
 
@@ -29,6 +33,8 @@ public sealed class TodoOrganization
     public DateTime? GetDueAt(NoteEntry entry) => dueTimes.TryGetValue(ResolveKey(TodoOrganizationStore.GetKey(entry)), out var due) ? due : null;
     public bool IsInProgress(NoteEntry entry) => entry.Type == NoteType.Todo && !entry.IsCompleted && inProgress.Contains(ResolveKey(TodoOrganizationStore.GetKey(entry)));
     public string ResolveKey(string key) => aliases.GetValueOrDefault(key, key);
+    public bool IsOnToday(NoteEntry entry, DateOnly date) => entry.Type == NoteType.Todo &&
+        todayDate == date && todayTasks.Contains(ResolveKey(TodoOrganizationStore.GetKey(entry)));
 
     public NoteEntry[] Arrange(IEnumerable<NoteEntry> entries)
     {
@@ -57,6 +63,15 @@ public static class TodoOrganizationStore
         public Dictionary<string, DateTime> DueTimes { get; set; } = new();
         public Dictionary<string, string> Aliases { get; set; } = new();
         public HashSet<string> InProgress { get; set; } = new();
+        public DateOnly? TodayDate { get; set; }
+        public HashSet<string> TodayTasks { get; set; } = new();
+
+        public void AddToToday(string key, DateOnly date)
+        {
+            if (TodayDate != date) TodayTasks.Clear();
+            TodayDate = date;
+            TodayTasks.Add(key);
+        }
     }
 
     public static TodoOrganization Load(string vaultFolder, string? notesSubfolder = null)
@@ -66,7 +81,7 @@ public static class TodoOrganizationStore
             try
             {
                 var preferences = Read(GetPath(vaultFolder, notesSubfolder));
-                return new(preferences.SortMode, preferences.Priorities, preferences.ManualOrder, preferences.DueTimes, preferences.Aliases, preferences.InProgress);
+                return new(preferences.SortMode, preferences.Priorities, preferences.ManualOrder, preferences.DueTimes, preferences.Aliases, preferences.InProgress, preferences.TodayDate, preferences.TodayTasks);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
             {
@@ -82,6 +97,19 @@ public static class TodoOrganizationStore
         string text = entry.Text.Replace("\r\n", "\n").Replace('\r', '\n').Trim().Normalize(NormalizationForm.FormC);
         string identity = entry.Timestamp.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture) + "\n" + text;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    public static NoteSyncResult SetToday(string vaultFolder, NoteEntry entry, DateOnly date, bool included, string? notesSubfolder = null)
+    {
+        var validation = ObsidianNotesSync.ValidateTodoForDeletion(vaultFolder, entry, notesSubfolder);
+        if (!validation.Success) return validation;
+        string key = GetKey(entry);
+        return Update(vaultFolder, notesSubfolder, preferences =>
+        {
+            string canonical = preferences.Aliases.GetValueOrDefault(key, key);
+            if (included) preferences.AddToToday(canonical, date);
+            else if (preferences.TodayDate == date) preferences.TodayTasks.Remove(canonical);
+        }, () => ObsidianNotesSync.ValidateTodoForDeletion(vaultFolder, entry, notesSubfolder));
     }
 
     public static NoteSyncResult SetPriority(string vaultFolder, NoteEntry entry, int priority, string? notesSubfolder = null)
@@ -133,7 +161,7 @@ public static class TodoOrganizationStore
         => Load(Path.GetDirectoryName(folder) ?? folder, Path.GetFileName(folder));
 
     /// <summary>Keep former text identities as aliases so existing Telegram receipts and queues survive edits.</summary>
-    public static NoteSyncResult SaveTodo(string vaultFolder, NoteEntry entry, string text, int priority, DateTime? dueAt, string? notesSubfolder = null, bool? insertAtTop = null)
+    public static NoteSyncResult SaveTodo(string vaultFolder, NoteEntry entry, string text, int priority, DateTime? dueAt, string? notesSubfolder = null, bool? insertAtTop = null, DateOnly? addToToday = null)
     {
         text = text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
         if (entry.Type != NoteType.Todo || string.IsNullOrWhiteSpace(text) || priority is < 1 or > 10)
@@ -152,8 +180,12 @@ public static class TodoOrganizationStore
                     throw new IdentityConflictException("This title and time belong to another task's edit history. Choose a different title to preserve Telegram links.");
             var previousKeys = preferences.Aliases.Where(pair => pair.Value == canonical).Select(pair => pair.Key).Append(canonical).Append(oldKey).Append(GetKey(entry with { Text = TelegramNotesSync.NormalizeTodoText(entry.Text) })).ToArray();
             bool wasInProgress = preferences.InProgress.Contains(canonical);
+            bool wasOnToday = preferences.TodayTasks.Contains(canonical);
             foreach (string key in previousKeys) preferences.InProgress.Remove(key);
+            foreach (string key in previousKeys) preferences.TodayTasks.Remove(key);
             if (wasInProgress) preferences.InProgress.Add(newKey);
+            if (addToToday.HasValue) preferences.AddToToday(newKey, addToToday.Value);
+            else if (wasOnToday) preferences.TodayTasks.Add(newKey);
             preferences.Aliases.Remove(newKey);
             foreach (string key in previousKeys)
                 if (key != newKey) preferences.Aliases[key] = newKey;
@@ -201,7 +233,7 @@ public static class TodoOrganizationStore
             throw new JsonException("Unrecognized todo organization metadata.");
         var result = JsonSerializer.Deserialize<Preferences>(json) ?? throw new JsonException("Missing metadata.");
         if (result.SortMode is not ("Priority" or "Manual") || result.Priorities == null || result.ManualOrder == null || result.DueTimes == null || result.Aliases == null || result.InProgress == null ||
-            result.InProgress.Any(string.IsNullOrWhiteSpace) ||
+            result.InProgress.Any(string.IsNullOrWhiteSpace) || result.TodayTasks == null || result.TodayTasks.Any(string.IsNullOrWhiteSpace) ||
             result.Aliases.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || string.IsNullOrWhiteSpace(pair.Value) || pair.Key == pair.Value || result.Aliases.ContainsKey(pair.Value)) ||
             result.DueTimes.Any(pair => string.IsNullOrWhiteSpace(pair.Key)) ||
             result.Priorities.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value < 1 || pair.Value > (number == 1 ? 4 : 10)) ||

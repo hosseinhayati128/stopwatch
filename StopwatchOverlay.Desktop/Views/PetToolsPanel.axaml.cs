@@ -27,7 +27,14 @@ internal partial class PetToolsPanel : UserControl
         Time.Click += (_, _) => ShowPanel(TimerPane.IsVisible ? null : PetToolPanel.Stopwatch);
         Todos.Click += (_, _) => ShowPanel(TodoPane.IsVisible ? null : PetToolPanel.Todos);
         ShowCompleted.IsCheckedChanged += (_, _) => ShowTaskRows();
+        TodayTab.IsCheckedChanged += (_, _) =>
+        {
+            TodoScroll.Offset = default;
+            ShowTaskRows();
+        };
     }
+
+    internal bool IsShowingToday => TodoPane.IsVisible && TodayTab.IsChecked == true;
 
     internal bool IsShowing(PetToolPanel panel) => panel == PetToolPanel.Stopwatch ? TimerPane.IsVisible : TodoPane.IsVisible;
 
@@ -135,11 +142,13 @@ internal partial class PetToolsPanel : UserControl
         TaskList.Children.Clear();
         if (_todoSource is not { } source || _todoList is not { } list) return;
         bool showCompleted = ShowCompleted.IsChecked == true;
-        TodoHeading.Text = showCompleted ? "Todos" : "Open todos";
-        TodoEmpty.Text = !list.Configured ? "Choose a notes folder in Settings." : showCompleted ? "No todos yet." : "No open todos.";
-        foreach (var (entry, priority, inProgress, dueAt, dueState) in list.Items)
+        bool showToday = TodayTab.IsChecked == true;
+        TodoHeading.Text = showToday || showCompleted ? "Todos" : "Open todos";
+        TodoEmpty.Text = !list.Configured ? "Choose a notes folder in Settings." :
+            showToday ? "No tasks to show for Today." : showCompleted ? "No todos yet." : "No open todos.";
+        foreach (var (entry, priority, inProgress, dueAt, dueState, onToday) in list.Items)
         {
-            if (entry.IsCompleted && !showCompleted) continue;
+            if ((showToday && !onToday) || (entry.IsCompleted && !showCompleted)) continue;
             string title = TodoDetails.Parse(entry.Text).Body;
             var text = TodoRichText.Create(title, entry.IsCompleted);
             text.FontSize = 14;
@@ -152,7 +161,7 @@ internal partial class PetToolsPanel : UserControl
             };
             var card = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"),
                 RowDefinitions = new RowDefinitions("Auto,8,Auto"),
                 Margin = new Thickness(0, 0, 0, 4)
             };
@@ -200,6 +209,19 @@ internal partial class PetToolsPanel : UserControl
             Grid.SetColumn(row, 1);
             card.Children.Add(row);
 
+            var today = new Button
+            {
+                Content = onToday ? "−" : "+", IsEnabled = list.CanEdit, Width = 24, Height = 26, MinHeight = 26,
+                Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            string todayAction = onToday ? "Remove from Today" : "Add to Today";
+            AutomationProperties.SetName(today, $"{todayAction}: {title}");
+            ToolTip.SetTip(today, todayAction);
+            today.Click += (_, _) => ShowTodoNotice(source.SetTodoToday(entry, !onToday));
+            Grid.SetColumn(today, 3);
+            card.Children.Add(today);
+
             var meter = new TodoHoldMeter
             {
                 Height = 6, Pixel = TodoPane.Pixel, Ink = color, IsHitTestVisible = false, Margin = new Thickness(5, 0)
@@ -233,7 +255,7 @@ internal partial class PetToolsPanel : UserControl
                     deadline.GetResourceObservable(dueState == TodoDueState.Overdue ? "DangerTextBrush" : "SecondaryTextBrush"));
                 Grid.SetRow(deadline, 2);
                 Grid.SetColumn(deadline, 1);
-                Grid.SetColumnSpan(deadline, 2);
+                Grid.SetColumnSpan(deadline, 3);
                 card.Children.Add(deadline);
             }
             TaskList.Children.Add(card);

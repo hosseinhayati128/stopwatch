@@ -92,8 +92,19 @@ internal static class TodoOrganizationChecks
             var bottom = Add("Bottom", 3);
             Success(TodoOrganizationStore.SaveTodo(vault, bottom, bottom.Text, 1, null, insertAtTop: false));
             Order(TodoOrganizationStore.Load(vault).Arrange(new[] { bottom, b, a, top }), top, a, b, bottom);
+            var today = DateOnly.FromDateTime(time);
+            Success(TodoOrganizationStore.SetToday(vault, a, today, true));
             Success(TodoOrganizationStore.SaveTodo(vault, a, "Edited A", 9, null));
             a = a with { Text = "Edited A" };
+            Check(TodoOrganizationStore.Load(vault).IsOnToday(a, today), "Editing a task removed it from Today.");
+            Check(TodoOrganizationStore.Load(vault).IsOnToday(a with { IsCompleted = true }, today),
+                "Completion changed a task’s Today membership.");
+            Check(!TodoOrganizationStore.Load(vault).IsOnToday(a, today.AddDays(1)), "Today tasks carried over into tomorrow.");
+            Success(TodoOrganizationStore.SetToday(vault, a, today, false));
+            Check(!TodoOrganizationStore.Load(vault).IsOnToday(a, today) &&
+                ObsidianNotesSync.LoadAllNotes(vault).Any(item => item == a), "Removing from Today changed the main task.");
+            Success(TodoOrganizationStore.SaveTodo(vault, b, b.Text, 10, null, addToToday: today));
+            Check(TodoOrganizationStore.Load(vault).IsOnToday(b, today), "Saving directly to Today did not persist membership.");
             Order(TodoOrganizationStore.Load(vault).Arrange(new[] { bottom, b, a, top }), top, a, b, bottom);
             Success(TodoOrganizationStore.SetSortMode(vault, "Priority"));
             Order(TodoOrganizationStore.Load(vault).Arrange(new[] { top, b, a, bottom }), bottom, a, top, b);
