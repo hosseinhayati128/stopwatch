@@ -717,7 +717,9 @@ internal static class DesktopPetChecks
         using var source = Avalonia.Platform.AssetLoader.Open(new Uri("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/pet.json"));
         using var pack = JsonDocument.Parse(source);
         var animations = pack.RootElement.GetProperty("animations");
-        var atlas = (Bitmap)GetField(pet, "_atlas")!;
+        var atlasType = GetField(pet, "_atlas")!.GetType();
+        using var atlas = (IDisposable)atlasType.GetMethod("Open", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [new Uri("avares://StopwatchOverlay.Desktop/Assets/DesktopPet/Luffy/"), "sprites.png"])!;
         int side = pack.RootElement.GetProperty("frame_size")[0].GetInt32();
         var pixels = GC.AllocateArray<byte>(side * side * 4, pinned: true);
 
@@ -725,7 +727,10 @@ internal static class DesktopPetChecks
         {
             var frame = animations.GetProperty(name).GetProperty("frames")[pose];
             var rect = new PixelRect(frame.GetProperty("x").GetInt32(), frame.GetProperty("y").GetInt32(), side, side);
-            atlas.CopyPixels(rect, Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, side * 4);
+            var crop = (CroppedBitmap)Call(atlas, "GetFrame", rect)!;
+            ((Bitmap)crop.Source!).CopyPixels(crop.SourceRect,
+                Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, side * 4);
+            Call(atlas, "Trim");
             int top = side, sole = -1, hatWidth = 0;
             for (int y = 0; y < side; y++)
             {
@@ -1123,11 +1128,18 @@ internal static class DesktopPetChecks
         Call(pet, "UpdateGlance", CursorDirection(pet, 0));
         var directions = (Array)GetField(pet, "_lookFrames")!;
         Require(directions.Length == 16, "The bundled Luffy pack must expose all 16 directions.");
+        var atlas = GetField(pet, "_atlas")!;
+        var displayedDirections = new List<CroppedBitmap>();
         for (int index = 0; index < directions.Length; index++)
         {
             Call(pet, "UpdateGlance", CursorDirection(pet, index * 22.5));
-            Require(LookIndex(pet) == index && ReferenceEquals(sprite.Source, directions.GetValue(index)),
+            var frame = directions.GetValue(index)!;
+            int x = (int)frame.GetType().GetProperty("X")!.GetValue(frame)!;
+            int y = (int)frame.GetType().GetProperty("Y")!.GetValue(frame)!;
+            var expected = (CroppedBitmap)Call(atlas, "GetFrame", new PixelRect(x, y, 256, 256))!;
+            Require(LookIndex(pet) == index && ReferenceEquals(sprite.Source, expected),
                 $"Luffy selected the wrong sprite for direction {index}.");
+            displayedDirections.Add(expected);
         }
         Call(pet, "UpdateGlance", CursorDirection(pet, 0));
         Call(pet, "UpdateGlance", CursorDirection(pet, 13));
@@ -1135,11 +1147,11 @@ internal static class DesktopPetChecks
         Call(pet, "UpdateGlance", CursorDirection(pet, 16));
         Require(LookIndex(pet) == 1, "A sustained change beyond the boundary should pick the new direction.");
         Call(pet, "AdvanceFrame");
-        Require(ReferenceEquals(sprite.Source, directions.GetValue(1)), "An idle blink should not interrupt a glance.");
+        Require(ReferenceEquals(sprite.Source, displayedDirections[1]), "An idle blink should not interrupt a glance.");
 
         var centerY = pet.ClientSize.Height / 2;
         Call(pet, "UpdateGlance", new Point(-85, centerY));
-        Require(LookIndex(pet) == -1 && !directions.Cast<object>().Contains(sprite.Source!),
+        Require(LookIndex(pet) == -1 && sprite.Source is CroppedBitmap idle && !displayedDirections.Contains(idle),
             "Luffy should return to the idle animation when the pointer leaves.");
         Call(pet, "UpdateGlance", new Point(-68, centerY));
         Require(LookIndex(pet) == -1, "A pointer outside the entry radius should not wake a new glance.");

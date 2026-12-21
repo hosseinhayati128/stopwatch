@@ -834,7 +834,8 @@ internal static partial class DesktopPetControlChecks
         var cel = type.GetField("_frameIndex", Internal)!;
         var clip = type.GetField("_animationName", Internal)!;
         var art = (Image)type.GetField("_sprite", Internal)!.GetValue(pet)!;
-        var drawings = new HashSet<PixelRect>();
+        var position = type.GetField("_displayedCell", Internal)!;
+        var drawings = new HashSet<PixelPoint>();
         try
         {
             pet.Show();
@@ -848,10 +849,10 @@ internal static partial class DesktopPetControlChecks
                 string expected = name + (direction == 1 ? "right" : "left");
                 Require(Equals(clip.GetValue(pet), expected) && Equals(cel.GetValue(pet), index),
                     $"Movement selected {expected} cel {index}, but the pet displayed {clip.GetValue(pet)} cel {cel.GetValue(pet)}.");
-                var displayed = ((CroppedBitmap)art.Source!).SourceRect;
-                drawings.Add(displayed);
+                var displayed = (CroppedBitmap)art.Source!;
+                drawings.Add((PixelPoint)position.GetValue(pet)!);
                 Call(pet, "AdvanceFrame");
-                Require(((CroppedBitmap)art.Source!).SourceRect == displayed,
+                Require(ReferenceEquals(art.Source, displayed),
                     "The idle animation timer must not advance a physics-driven pose.");
             }
             Require(drawings.Count == 32, $"Expected all 32 distinct locomotion drawings, saw {drawings.Count}.");

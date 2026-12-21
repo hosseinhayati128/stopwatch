@@ -57,7 +57,7 @@ internal sealed partial class DesktopPetWindow
     private DesktopPetMovement.LedgePose[] _ledgePoses = [];
     private double[] _skidFrameEnds = [];
     private double[] _tumbleFrameEnds = [];
-    private readonly Dictionary<PixelRect, int> _soleRows = [];
+    private readonly Dictionary<PixelPoint, int> _soleRows = [];
     private bool _feetAligned, _savedFeetAligned;
 
     internal bool IsKeyboardControlled => _keyboardScreen != null;
@@ -409,22 +409,22 @@ internal sealed partial class DesktopPetWindow
             (_animationName is "control_walk_left" or "control_walk_right" && _frameIndex % 4 != 3) ||
             (_animationName is "control_jump_left" or "control_jump_right" or "control_vertical" or "control_drop" && _frameIndex == 0))
         {
-            if (!_soleRows.TryGetValue(cell, out sole))
+            if (!_soleRows.TryGetValue(_displayedCell, out sole))
             {
-                sole = MeasureSole(cell);
-                _soleRows[cell] = sole;
+                sole = MeasureSole((Bitmap)frame.Source!, cell);
+                _soleRows[_displayedCell] = sole;
             }
         }
         _movementOffset.Y = Height * (1 - sole / (double)cell.Height);
         _sprite.RenderTransform = _movementOffset;
     }
 
-    private int MeasureSole(PixelRect cell)
+    private int MeasureSole(Bitmap bitmap, PixelRect cell)
     {
         int top = Math.Clamp(_footAnchor - 6, 0, cell.Height - 1);
         int height = Math.Min(13, cell.Height - top);
         var pixels = GC.AllocateArray<byte>(cell.Width * height * 4, pinned: true);
-        _atlas.CopyPixels(new PixelRect(cell.X, cell.Y + top, cell.Width, height),
+        bitmap.CopyPixels(new PixelRect(cell.X, cell.Y + top, cell.Width, height),
             Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0), pixels.Length, cell.Width * 4);
         for (int row = height - 1; row >= 0; row--)
         {

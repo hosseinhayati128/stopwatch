@@ -24,6 +24,7 @@
     <AvaloniaResource Include="Assets/**" />
     <AvaloniaResource Include="../design/desktop-pet/luffy/pet.json" Link="Assets/DesktopPet/Luffy/pet.json" />
     <AvaloniaResource Include="../design/desktop-pet/luffy/sprites.png" Link="Assets/DesktopPet/Luffy/sprites.png" />
+    <DesktopPetRowAsset Include="../design/desktop-pet/luffy/sprites.rows/*" Link="Assets/DesktopPet/Luffy/sprites.rows/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Platform/portal_hotkeys.py" />
     <EmbeddedResource Include="Platform/portal_pet_pixels.py" />
   </ItemGroup>
@@ -31,4 +32,20 @@
   <ItemGroup>
     <ProjectReference Include="..\StopwatchOverlay.Core\StopwatchOverlay.Core.csproj" />
   </ItemGroup>
+
+  <!-- Match the generated rows with their exact source artwork. A newly authored
+       sprites.png continues to work before the matching rows are regenerated. -->
+  <Target Name="SelectDesktopPetAtlas" BeforeTargets="_GenerateAvaloniaResourcesDependencyCache"
+          Condition="Exists('../design/desktop-pet/luffy/sprites.rows/layout.json') And Exists('../design/desktop-pet/luffy/sprites.rows.sha256')">
+    <GetFileHash Files="../design/desktop-pet/luffy/sprites.png">
+      <Output TaskParameter="Hash" PropertyName="_DesktopPetAtlasHash" />
+    </GetFileHash>
+    <ReadLinesFromFile File="../design/desktop-pet/luffy/sprites.rows.sha256">
+      <Output TaskParameter="Lines" ItemName="_DesktopPetRowSourceHash" />
+    </ReadLinesFromFile>
+    <ItemGroup Condition="'$(_DesktopPetAtlasHash)' == '@(_DesktopPetRowSourceHash)'">
+      <AvaloniaResource Remove="../design/desktop-pet/luffy/sprites.png" />
+      <AvaloniaResource Include="@(DesktopPetRowAsset)" />
+    </ItemGroup>
+  </Target>
 </Project>

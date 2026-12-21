@@ -53,14 +53,15 @@ internal sealed partial class DesktopPetWindow : Window
     }
 
     private readonly Image _sprite = new() { IsHitTestVisible = false };
-    private readonly Bitmap _atlas;
+    private readonly DesktopPetAtlas _atlas;
+    private readonly PixelSize _frameSize;
+    private PixelPoint _displayedCell;
     private readonly Dictionary<string, SpriteAnimation> _animations;
     private readonly Dictionary<string, string> _eventReactions;
     private readonly string[] _greetings;
     private int _nextGreeting;
     private readonly string? _dragAnimation;
     private readonly Point? _relativeDragGrip;
-    private readonly Dictionary<SpriteFrame, CroppedBitmap> _frameImages = new();
     private readonly DispatcherTimer _frameTimer = new();
     private readonly DispatcherTimer _positionTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private bool _activityReviewOpen;
@@ -100,8 +101,8 @@ internal sealed partial class DesktopPetWindow : Window
         using var manifest = AssetLoader.Open(new Uri(AssetRoot, "pet.json"));
         var pack = JsonSerializer.Deserialize<SpritePack>(manifest, ManifestOptions)
             ?? throw new InvalidDataException("Luffy's animation manifest is empty.");
-        using var sprites = AssetLoader.Open(new Uri(AssetRoot, pack.SpriteSheet));
-        _atlas = new Bitmap(sprites);
+        _atlas = DesktopPetAtlas.Open(AssetRoot, pack.SpriteSheet);
+        _frameSize = new PixelSize(pack.FrameSize[0], pack.FrameSize[1]);
         _animations = pack.Animations;
         ConfigureRotation(pack.ActivityRotations?.GetValueOrDefault(Working));
         _greetings = pack.Greetings is { Length: > 0 } greetings && greetings.All(name =>
@@ -149,14 +150,7 @@ internal sealed partial class DesktopPetWindow : Window
             }
             _idleSleep = sleep;
         }
-        foreach (var animation in _animations.Values)
-        {
-            foreach (var frame in animation.Frames)
-            {
-                _frameImages[frame] = CropFrame(frame.X, frame.Y, pack.FrameSize);
-            }
-        }
-        _lookFrames = pack.LookDirections?.Select(frame => CropFrame(frame.X, frame.Y, pack.FrameSize)).ToArray() ?? [];
+        _lookFrames = pack.LookDirections ?? [];
 
         Title = "Luffy";
         SetDisplaySize(sizePercent);
@@ -232,12 +226,6 @@ internal sealed partial class DesktopPetWindow : Window
         PresentFrame();
         RestorePosition();
     }
-
-    private CroppedBitmap CropFrame(int x, int y, int[] size) => new()
-    {
-        Source = _atlas,
-        SourceRect = new PixelRect(x, y, size[0], size[1])
-    };
 
     private void UpdateSpriteSampling()
     {
@@ -385,7 +373,11 @@ internal sealed partial class DesktopPetWindow : Window
     private void PresentFrame()
     {
         var frame = CurrentClip.Frames[_frameIndex];
-        _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] : _frameImages[frame];
+        _displayedCell = _lookIndex >= 0
+            ? new PixelPoint(_lookFrames[_lookIndex].X, _lookFrames[_lookIndex].Y)
+            : new PixelPoint(frame.X, frame.Y);
+        _sprite.Source = _atlas.GetFrame(new PixelRect(_displayedCell, _frameSize));
+        _atlas.Trim();
         if (_movement != null || _feetAligned) AlignVisibleFeet();
         _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
     }

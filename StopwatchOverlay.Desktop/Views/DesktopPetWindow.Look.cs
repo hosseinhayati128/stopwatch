@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using Avalonia;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using StopwatchOverlay.Desktop.Platform;
 
@@ -14,7 +13,7 @@ internal sealed partial class DesktopPetWindow
     private const double LookCenterDeadZone = 8;
     private const double DirectionMarginDegrees = 3;
     private readonly DispatcherTimer _lookTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly CroppedBitmap[] _lookFrames;
+    private readonly LookFrame[] _lookFrames;
     private int _lookIndex = -1;
     private nint _x11Display;
     private nuint _x11Root;
