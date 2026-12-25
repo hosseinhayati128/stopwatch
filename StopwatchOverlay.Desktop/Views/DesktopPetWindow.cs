@@ -38,9 +38,9 @@ internal sealed partial class DesktopPetWindow : Window
         Dictionary<string, string>? EventReactions = null, string? DragAnimation = null,
         int[]? DragAnchor = null, IdleSleep? IdleSleep = null, double DragSwayDegrees = 0,
         int PlaceAfterStillMs = 0, string[]? Greetings = null, Dictionary<string, ActivityRotation>? ActivityRotations = null,
-        int[]? Anchor = null);
+        int[]? Anchor = null, PunchPose[]? PunchPoses = null);
     private sealed record SpriteAnimation(bool Loop, SpriteFrame[] Frames);
-    private sealed record SpriteFrame(int X, int Y, int DurationMs, int[]? LedgeAnchor = null);
+    private sealed record SpriteFrame(int X, int Y, int DurationMs, int[]? LedgeAnchor = null, bool Impact = false);
     private sealed record LookFrame(int X, int Y);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -157,6 +157,8 @@ internal sealed partial class DesktopPetWindow : Window
             }
         }
         _lookFrames = pack.LookDirections?.Select(frame => CropFrame(frame.X, frame.Y, pack.FrameSize)).ToArray() ?? [];
+        _punchPoses = pack.PunchPoses?.Select(p => (new Point(p.FistX, p.FistY),
+            CropFrame(p.X, p.Y, pack.FrameSize))).ToArray() ?? [];
 
         Title = "Luffy";
         SetDisplaySize(sizePercent);
@@ -169,7 +171,7 @@ internal sealed partial class DesktopPetWindow : Window
         ShowActivated = false;
         ShowInTaskbar = false;
         var surface = new Grid { Background = Brushes.Transparent };
-        surface.Children.Add(_sprite);
+        surface.Children.Add(new Grid { RenderTransform = _punchFacing, Children = { _sprite } });
         Content = surface;
         InitializeTools(surface);
         InitializeKeyboardControl(surface, pack);
@@ -287,7 +289,7 @@ internal sealed partial class DesktopPetWindow : Window
         _restingAnimation = next;
         if (working) _workingTime.Start(); else _workingTime.Stop();
         bool resuming = working && (_isWaking || _animationName == _eventReactions.GetValueOrDefault("timer.paused"));
-        if ((_animations[_animationName].Loop || _isFidgeting || _playingDiversion || resuming) && _animationName != RestingLoop)
+        if ((_animations[_animationName].Loop || _isFidgeting || _playingDiversion || IsPunching || resuming) && _animationName != RestingLoop)
             Play(RestingLoop);
     }
 
@@ -319,7 +321,7 @@ internal sealed partial class DesktopPetWindow : Window
             || _animationName == _eventReactions.GetValueOrDefault("overlay.separated")
             || _animationName == _eventReactions.GetValueOrDefault("overlay.merged");
         bool leavingBreak = eventName is ("todo.created" or "note.saved" or "timer.switched") && _animationName == _eventReactions.GetValueOrDefault("timer.paused");
-        if ((!_animations[_animationName].Loop && _animationName != _movementClip && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
+        if ((!_animations[_animationName].Loop && _animationName != _movementClip && !IsPunching && !_isFidgeting && !_playingDiversion && !acknowledgingSave && !leavingBreak && !startingTimer && !switchingTimer && !(timerCommand && _animationName != Celebration) && !showingTimerCommand)
             || _dragPress != null || _dragMoved || (ContextMenu?.IsOpen == true && !timerCommand && eventName is not ("timer.started" or "timer.resumed"))) return;
         if (_eventReactions.TryGetValue(eventName, out var animation) && !string.IsNullOrEmpty(animation)
             && _animations.TryGetValue(animation, out var clip) && !clip.Loop)
@@ -344,6 +346,7 @@ internal sealed partial class DesktopPetWindow : Window
         }
         if (++_frameIndex < frames.Length)
         {
+            if (_punchArmed && frames[_frameIndex].Impact) StrikeCursor();
             PresentFrame();
             return;
         }
@@ -369,6 +372,13 @@ internal sealed partial class DesktopPetWindow : Window
         _playingDiversion = false;
         _isWaking = false;
         _isFidgeting = fidgeting;
+        if (IsPunching)
+        {
+            StopCursorPush();
+            _punchArmed = false;
+            _punchFacing.ScaleX = 1;
+            _contactPose = null;
+        }
         _animationName = animation;
         RefreshDragSway();
         if (animation != Idle) _lookIndex = -1;
@@ -385,7 +395,8 @@ internal sealed partial class DesktopPetWindow : Window
     private void PresentFrame()
     {
         var frame = CurrentClip.Frames[_frameIndex];
-        _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] : _frameImages[frame];
+        _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] :
+            frame.Impact && _contactPose != null ? _contactPose : _frameImages[frame];
         if (_movement != null || _feetAligned) AlignVisibleFeet();
         _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
     }

@@ -92,6 +92,7 @@ internal static class DesktopPetChecks
                 drop = VerifyLinuxDrag(pet, settings);
 
             VerifyGlances(pet);
+            VerifyCursorPunch(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
             TodoReorderChecks.Press(pet, pointer, pet);
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
@@ -1148,6 +1149,115 @@ internal static class DesktopPetChecks
         Call(pet, "UpdateGlance", new Point(-68, centerY));
         Require(LookIndex(pet) == 12 && pet.Position == anchor,
             "A glance should stay steady near its outer edge and keep Luffy in place.");
+    }
+
+    private static void VerifyCursorPunch(Window pet)
+    {
+        var start = pet.Position;
+        var right = new Point(75, 52);
+        var away = new Point(-60, 0);
+        var facing = (ScaleTransform)GetField(pet, "_punchFacing")!;
+        void Observe(Point point, long time, bool pressed = false) => Call(pet, "ObservePunch", point, pressed, time);
+        void Advance(int count)
+        {
+            for (int i = 0; i < count; i++) Call(pet, "AdvanceFrame");
+        }
+
+        Observe(right, 0);
+        Observe(right, 2499);
+        Require(Animation(pet) == "idle", "A brief hover must leave Luffy idle.");
+        Observe(right, 2500, pressed: true);
+        Observe(right, 4000);
+        Require(Animation(pet) == "idle", "A held button must reset the hover delay.");
+        SetField(pet, "_nativePointerOverTools", true);
+        Observe(right, 7000);
+        SetField(pet, "_nativePointerOverTools", false);
+        Require(Animation(pet) == "idle", "Luffy must not punch the hover toolbar.");
+        var targets = new[] { right, new Point(22, 35), new Point(48, 20), new Point(81, 79) };
+        long now = 8000;
+        for (int attempt = 0; attempt < targets.Length; attempt++, now += 17000)
+        {
+            var target = targets[attempt];
+            Observe(away, now);
+            Observe(target, now);
+            Observe(target, now + 2500);
+            bool rebound = attempt == 3;
+            Require(Animation(pet) == (rebound ? "pistol_practice" : "pistol_hit") &&
+                facing.ScaleX == (target.X < 48 ? -1 : 1), "Luffy must face the pointer and only occasionally misfire.");
+            Advance(21);
+            Require((bool)GetField(pet, "_punchArmed")!, "The pointer moved before extension.");
+            // Resolve the contact without warping the test machine's cursor.
+            var origin = pet.PointToScreen(target);
+            var moved = (PixelPoint)Call(pet, "ResolvePunch", target, false)!;
+            double distance = Math.Sqrt(Math.Pow(moved.X - origin.X, 2) + Math.Pow(moved.Y - origin.Y, 2));
+            Require(Math.Abs(distance - 70 * pet.RenderScaling) < 1 &&
+                (target.X < 48 ? moved.X < origin.X : moved.X >= origin.X) &&
+                Call(pet, "ResolvePunch", target, false) == null, "A punch must push outward by 70 DIPs only once.");
+            void Push() => Call(pet, "StartCursorPush", origin, moved, now);
+            PixelPoint? Step(PixelPoint position, int ms, bool pressed = false) =>
+                (PixelPoint?)Call(pet, "StepCursorPush", position, pressed, now + ms);
+            Push();
+            var cursor = origin;
+            double Travel(int ms)
+            {
+                cursor = Step(cursor, ms) ?? cursor;
+                return Math.Sqrt(Math.Pow(cursor.X - origin.X, 2) + Math.Pow(cursor.Y - origin.Y, 2));
+            }
+            double first = Travel(35), peak = Travel(70), middle = Travel(140), late = Travel(210);
+            Require(first > 0 && peak - first > first && middle - peak > late - middle &&
+                late - middle > distance - late && late < distance && Travel(280) == distance &&
+                cursor == moved && Step(cursor, 300) == null, "The pointer should accelerate, coast and stop at the original target.");
+            Push();
+            var midway = Step(origin, 140)!.Value;
+            Require(Step(new PixelPoint(midway.X + 1, midway.Y), 160) == null && Step(midway, 280) == null,
+                "Even one pixel of mouse movement must cancel the push.");
+            Push();
+            Require(Step(origin, 70, pressed: true) == null && Step(origin, 280) == null,
+                "Pressing a mouse button must cancel the push.");
+            Advance(1);
+            using var image = new RenderTargetBitmap(new PixelSize(288, 288), new Vector(288, 288));
+            image.Render((Control)pet.Content!);
+            // A single pixel can fall on an inked line between two knuckles.
+            var contact = GC.AllocateArray<byte>(9 * 9 * 4, pinned: true);
+            image.CopyPixels(new PixelRect((int)target.X * 3 - 4, (int)target.Y * 3 - 4, 9, 9),
+                Marshal.UnsafeAddrOfPinnedArrayElement(contact, 0), contact.Length, 9 * 4);
+            Require(Enumerable.Range(0, 81).Count(i => contact[i * 4 + 3] > 200 && contact[i * 4 + 1] > 130) > 40,
+                $"The drawn fist missed its contact point at {target}.");
+            Advance(rebound ? 34 : 9);
+            Observe(target, now + 12000);
+            Observe(target, now + 16000);
+            Require(Animation(pet) == "idle" && facing.ScaleX == 1 && pet.Position == start,
+                "A parked cursor must not repeat the punch or change the pet's position.");
+        }
+
+        Observe(away, now);
+        Call(pet, "SetWorking", true);
+        Observe(new Point(-5, 48), now);
+        Observe(new Point(-5, 48), now + 2600);
+        Require(Animation(pet) == "pistol_hit", "A nearby cursor should also trigger while working.");
+        Observe(away, now + 2700);
+        Require(Call(pet, "ResolvePunch", new Point(9, 50), false) == null, "Leaving before contact must cancel the nudge.");
+        Call(pet, "PlayEventReaction", "timer.started");
+        Require(Animation(pet) == "ready_to_work", "Timer reactions must interrupt the punch.");
+        Advance(3);
+        Call(pet, "SetWorking", false);
+        Require(Animation(pet) == "idle", "Finishing work must restore idle.");
+        Observe(right, now + 3000);
+        Observe(right, now + 5600);
+        Require(Animation(pet) == "pistol_hit" && Call(pet, "ResolvePunch", right, true) == null,
+            "A mouse button held at impact must prevent cursor movement.");
+        Advance(31);
+
+        var bounds = pet.Screens.ScreenFromPoint(start)!.Bounds;
+        var left = new Point(12, 48);
+        pet.Position = new PixelPoint(bounds.X, start.Y);
+        Observe(away, now + 9000);
+        Observe(left, now + 9100);
+        Observe(left, now + 11700);
+        Require(Call(pet, "ResolvePunch", left, false) is PixelPoint edge && edge.X == bounds.X,
+            "A punch near the monitor edge must stop at the last visible pixel.");
+        Advance(31);
+        pet.Position = start;
     }
 
     private static void AdvanceCelebration(Window pet)

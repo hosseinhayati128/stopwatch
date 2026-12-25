@@ -13,7 +13,8 @@ internal sealed partial class DesktopPetWindow
     private const double LookExitDistance = 80;
     private const double LookCenterDeadZone = 8;
     private const double DirectionMarginDegrees = 3;
-    private readonly DispatcherTimer _lookTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private static readonly TimeSpan LookInterval = TimeSpan.FromMilliseconds(50);
+    private readonly DispatcherTimer _lookTimer = new() { Interval = LookInterval };
     private readonly CroppedBitmap[] _lookFrames;
     private int _lookIndex = -1;
     private nint _x11Display;
@@ -29,25 +30,50 @@ internal sealed partial class DesktopPetWindow
     private void RefreshLookTimer()
     {
         bool watchingIdle = _animationName == Idle && (_lookFrames.Length > 0 || _idleSleep != null);
-        if (IsVisible && !IsKeyboardControlled && (OperatingSystem.IsWindows() || watchingIdle || _isFidgeting || IsSleeping))
+        if (IsVisible && !IsKeyboardControlled && (OperatingSystem.IsWindows() || watchingIdle || _isFidgeting || IsSleeping || _animationName == Working || IsPunching))
             _lookTimer.Start();
         else
+        {
             _lookTimer.Stop();
+            StopCursorPush();
+            _hoverSince = null;
+            _punchArmed = false;
+        }
     }
 
     private void SampleCursor()
     {
-        Point? pointer = null;
-        if (OperatingSystem.IsWindows() && GetCursorPos(out var cursor))
-        {
-            pointer = this.PointToClient(new PixelPoint(cursor.X, cursor.Y));
-            UpdateNativeToolPointer(WindowsPetClickObserver.TopLevelAt(cursor.X, cursor.Y));
-        }
-        else if (_x11Display != 0 && XQueryPointer(_x11Display, _x11Root, out _, out _,
-            out int x, out int y, out _, out _, out _) != 0)
-            pointer = this.PointToClient(new PixelPoint(x, y));
+        var pointer = ReadPointer(out bool buttonDown, out var screen);
+        long now = Environment.TickCount64;
+        if (_cursorPush != null && StepCursorPush(pointer == null ? null : screen, buttonDown, now) is { } next)
+            MoveCursor(next);
         UpdateIdleSleep(pointer);
         UpdateGlance(pointer);
+        ObservePunch(pointer, buttonDown, now);
+    }
+
+    private Point? ReadPointer(out bool buttonDown, out PixelPoint screen)
+    {
+        buttonDown = false;
+        screen = default;
+        if (OperatingSystem.IsWindows() && GetCursorPos(out var cursor))
+        {
+            screen = new PixelPoint(cursor.X, cursor.Y);
+            var point = this.PointToClient(screen);
+            UpdateNativeToolPointer(WindowsPetClickObserver.TopLevelAt(cursor.X, cursor.Y));
+            if (_cursorPush != null || IsCursorNearPet(point, 8))
+                buttonDown = GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0
+                    || GetAsyncKeyState(5) < 0 || GetAsyncKeyState(6) < 0;
+            return point;
+        }
+        if (_x11Display != 0 && XQueryPointer(_x11Display, _x11Root, out _, out _,
+            out int x, out int y, out _, out _, out uint mask) != 0)
+        {
+            buttonDown = (mask & 0x1f00) != 0;
+            screen = new PixelPoint(x, y);
+            return this.PointToClient(screen);
+        }
+        return null;
     }
 
     private void UpdateGlance(Point? pointer)
@@ -94,6 +120,9 @@ internal sealed partial class DesktopPetWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out CursorPosition position);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("libX11.so.6")]
     private static extern nint XOpenDisplay(nint name);
