@@ -17,7 +17,7 @@ namespace StopwatchOverlay.Desktop.Views;
 internal sealed partial class DesktopPetWindow
 {
     [Flags]
-    private enum MovementKey { None = 0, Left = 1, Right = 2, Up = 4, Down = 8, Exit = 16 }
+    private enum MovementKey { None = 0, Left = 1, Right = 2, Up = 4, Down = 8, Exit = 16, Punch = 32 }
 
     private readonly DispatcherTimer _movementTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly TranslateTransform _movementOffset = new();
@@ -175,9 +175,10 @@ internal sealed partial class DesktopPetWindow
         KeyboardControlStarting?.Invoke();
         HideTools();
         WakePet();
+        if (IsPunching) Play(RestingLoop);
         UpdateGlance(null);
         _controlIndicator.IsVisible = true;
-        AutomationProperties.SetName(this, "Luffy keyboard control, press Escape to stop");
+        AutomationProperties.SetName(this, "Luffy keyboard control, Space to punch, Escape to stop");
         RefreshLookTimer();
 
         int version = ++_controlVersion;
@@ -281,6 +282,7 @@ internal sealed partial class DesktopPetWindow
             if (_animationName != Celebration) Play(RestingLoop);
             else if (_feetAligned) AlignVisibleFeet();
         }
+        else if (IsPunching) Play(RestingLoop);
         UpdateNativeToolPointer(0);
         RefreshLookTimer();
     }
@@ -319,6 +321,7 @@ internal sealed partial class DesktopPetWindow
         if (key == ShortcutCommandMap.VK_ESCAPE) return MovementKey.Exit;
         return (key, wasd) switch
         {
+            (0x20, _) => MovementKey.Punch,
             (0x25, false) or ('A', true) => MovementKey.Left,
             (0x27, false) or ('D', true) => MovementKey.Right,
             (0x26, false) or ('W', true) => MovementKey.Up,
@@ -350,7 +353,31 @@ internal sealed partial class DesktopPetWindow
         long now = Stopwatch.GetTimestamp();
         double dt = Stopwatch.GetElapsedTime(_lastMove, now).TotalSeconds;
         _lastMove = now;
-        var keys = _heldKeys | _pressedKeys;
+        var keys = (_heldKeys | _pressedKeys) & ~MovementKey.Punch;
+        bool punch = (_pressedKeys & MovementKey.Punch) != 0;
+        _pressedKeys &= ~MovementKey.Punch;
+        if (punch && !IsPunching && _animationName != Celebration && _movement?.Surface != DesktopPetSurface.Air &&
+            !_dragMoved && _dragPress == null)
+        {
+            var aim = ReadPointer(out bool down, out _);
+            if (!down)
+            {
+                _punchFacing.ScaleX = aim?.X < ClientSize.Width / 2 ? -1 : 1;
+                Play("pistol_hit");
+            }
+        }
+        if (IsPunching && _pressedKeys != MovementKey.None) Play(RestingLoop);
+        if (IsPunching)
+        {
+            if (_armWindow != null || _cursorPush != null)
+            {
+                var point = ReadPointer(out bool down, out var cursor);
+                long tick = Environment.TickCount64;
+                if (StepCursorPush(point == null ? null : cursor, down, tick) is { } next) MoveCursor(next);
+                StepManualPunch(point, down, tick);
+            }
+            return;
+        }
         if (_movement == null)
         {
             if (keys == MovementKey.None) return;

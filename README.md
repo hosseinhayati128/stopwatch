@@ -55,11 +55,13 @@ Stopwatch Overlay places customizable timers on top of all your windows — incl
 
 Press **Win+F4**, release it, then press **O** to show or hide Luffy.
 
-Hover on or just beside Luffy for 2½ seconds to make him wind up a punch. On Windows and X11, the pointer speeds up on impact and glides up to 70 logical pixels, stopping at the monitor edge. Move the mouse or press a mouse button to take over. Move away during the wind-up to dodge, then come back to try again. Most punches end with a victory grin. Occasionally his fist springs back into his cheek. The hover buttons, open panels, dragging and keyboard play are excluded.
+Hover on or just beside Luffy for 2½ seconds to make him wind up a punch. On Windows and X11, the pointer speeds up on impact and glides out of Luffy’s sight while staying on the same monitor. Move the mouse or press a mouse button to take over. Move away during the wind-up to dodge, then come back to try again. Most punches end with a victory grin. Occasionally his fist springs back into his cheek. The hover buttons, open panels, dragging and keyboard play are excluded.
 
 Press **Win+F4 → S** to open Luffy’s stopwatch or **Win+F4 → T** to open his todo list. Repeat the shortcut to close its panel.
 
 Click Luffy to take control, or press **Win+F4** and then **G**. Use **← / →** to run and **↓** to drop through a ledge. Tap **↑** for a small hop, or hold it longer to jump higher. Right-click Luffy and choose **Movement keys** to switch to WASD, where **W** controls jump height the same way. Press **Win+F4 → G** again, click elsewhere, or press **Esc** to leave play.
+
+Press **Space** with either layout to punch toward the pointer while grounded. Luffy plants his feet and takes aim as he finishes winding up. Dodge after he throws or stay just out of reach to see his arm curl back. Every fourth throw falls short. On Windows and X11 a hit nudges the pointer. Move the mouse to take over, or press a movement key to cancel the punch.
 
 If you come up just short of a window corner, hold toward it while descending to grab the ledge. Luffy will pull himself up. Press **↓** or **S** with WASD to let go.
 

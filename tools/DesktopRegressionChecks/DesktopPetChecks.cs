@@ -93,6 +93,7 @@ internal static class DesktopPetChecks
 
             VerifyGlances(pet);
             VerifyCursorPunch(pet);
+            VerifyManualPunch(pet);
             var pointer = new Avalonia.Input.Pointer(4901, PointerType.Mouse, true);
             TodoReorderChecks.Press(pet, pointer, pet);
             Call(pet, "UpdateGlance", CursorDirection(pet, 0));
@@ -1190,9 +1191,9 @@ internal static class DesktopPetChecks
             var origin = pet.PointToScreen(target);
             var moved = (PixelPoint)Call(pet, "ResolvePunch", target, false)!;
             double distance = Math.Sqrt(Math.Pow(moved.X - origin.X, 2) + Math.Pow(moved.Y - origin.Y, 2));
-            Require(Math.Abs(distance - 70 * pet.RenderScaling) < 1 &&
-                (target.X < 48 ? moved.X < origin.X : moved.X >= origin.X) &&
-                Call(pet, "ResolvePunch", target, false) == null, "A punch must push outward by 70 DIPs only once.");
+            Require((target.X < 48 ? moved.X < origin.X : moved.X >= origin.X) &&
+                !(bool)Call(pet, "IsCursorNearPet", pet.PointToClient(moved), 80d)! &&
+                Call(pet, "ResolvePunch", target, false) == null, "A punch must push the pointer out of sight only once.");
             void Push() => Call(pet, "StartCursorPush", origin, moved, now);
             PixelPoint? Step(PixelPoint position, int ms, bool pressed = false) =>
                 (PixelPoint?)Call(pet, "StepCursorPush", position, pressed, now + ms);
@@ -1223,7 +1224,17 @@ internal static class DesktopPetChecks
                 Marshal.UnsafeAddrOfPinnedArrayElement(contact, 0), contact.Length, 9 * 4);
             Require(Enumerable.Range(0, 81).Count(i => contact[i * 4 + 3] > 200 && contact[i * 4 + 1] > 130) > 40,
                 $"The drawn fist missed its contact point at {target}.");
-            Advance(rebound ? 34 : 9);
+            if (rebound)
+            {
+                Advance(9);
+                PixelRect Pose() => ((CroppedBitmap)((Image)GetField(pet, "_sprite")!).Source!).SourceRect;
+                Require(Pose() == new PixelRect(1536, 7424, 256, 256), "The recoil must land once on Luffy's face.");
+                Advance(1);
+                Require(Pose() == new PixelRect(2816, 7424, 256, 256), "Luffy must fling both hands open after impact.");
+            }
+            for (int i = 0; i < 40 && Animation(pet).StartsWith("pistol_"); i++) Advance(1);
+            Call(pet, "UpdateGlance", pet.PointToClient(moved));
+            Require(LookIndex(pet) == -1, "Luffy must look forward after punching the pointer away.");
             Observe(target, now + 12000);
             Observe(target, now + 16000);
             Require(Animation(pet) == "idle" && facing.ScaleX == 1 && pet.Position == start,
@@ -1254,10 +1265,55 @@ internal static class DesktopPetChecks
         Observe(away, now + 9000);
         Observe(left, now + 9100);
         Observe(left, now + 11700);
-        Require(Call(pet, "ResolvePunch", left, false) is PixelPoint edge && edge.X == bounds.X,
-            "A punch near the monitor edge must stop at the last visible pixel.");
+        Require(Call(pet, "ResolvePunch", left, false) is PixelPoint edge &&
+            bounds.Contains(edge) && !(bool)Call(pet, "IsCursorNearPet", pet.PointToClient(edge), 80d)!,
+            "A punch aimed off-screen must use an exit outside the glance range on the same monitor.");
         Advance(31);
         pet.Position = start;
+    }
+
+    private static void VerifyManualPunch(Window pet)
+    {
+        var start = pet.Position;
+        Call(pet, "ToggleKeyboardControlCore");
+        var map = pet.GetType().GetMethod("MovementForKey", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var space = map.Invoke(null, [0x20u, false])!;
+        Require(space.ToString() == "Punch" && space.Equals(map.Invoke(null, [0x20u, true])),
+            "Space must punch with either keyboard layout.");
+        for (int attempt = 1; attempt <= 4; attempt++)
+        {
+            Call(pet, "ApplyMovementKey", space, true);
+            Call(pet, "StepKeyboardControl");
+            Require(Animation(pet) == "pistol_hit" && GetField(pet, "_movement") == null,
+                "Space must start the wind-up without dropping a stationary pet.");
+            var aim = attempt == 2 ? new Point(-120, 115) : new Point(370, -70);
+            SetField(pet, "_frameIndex", 22);
+            Call(pet, "PresentFrame");
+            Call(pet, "LaunchManualPunch", aim, 0L);
+            var window = (Window)GetField(pet, "_armWindow")!;
+            var arm = window.Content!;
+            var tip = (Point)arm.GetType().GetProperty("Tip")!.GetValue(arm)!;
+            double gap = ((Vector)(pet.PointToClient(window.PointToScreen(tip)) - aim)).Length;
+            Require(attempt == 4 ? gap > 40 : gap < 3, $"Manual punch {attempt} ended {gap} away from the target.");
+            Call(pet, "StepManualPunch", aim, false, 139L);
+            Require(GetField(pet, "_cursorPush") == null, "A winding-up fist must not move the cursor.");
+            Call(pet, "StepManualPunch", attempt == 3 ? new Point(0, 0) : aim, false, 140L);
+            Require((Animation(pet) == "pistol_practice") == (attempt >= 3), "Dodges and short swings must recoil.");
+            bool wayland = (bool)pet.GetType().GetProperty("UsesWayland", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            Require((GetField(pet, "_cursorPush") != null) == (attempt <= 2 && !wayland), "Only a hit should push the cursor.");
+            Call(pet, "StopCursorPush");
+            if (attempt == 4) break;
+            Call(pet, "StepManualPunch", aim, false, 460L);
+            Require(!window.IsVisible && GetField(pet, "_armWindow") == null, "The extended arm must retract.");
+            for (int i = 0; i < 60 && Animation(pet).StartsWith("pistol_"); i++) Call(pet, "AdvanceFrame");
+            Call(pet, "ApplyMovementKey", space, true);
+            Call(pet, "StepKeyboardControl");
+            Require(Animation(pet) == "idle", "Holding Space must not repeat a throw.");
+            Call(pet, "ApplyMovementKey", space, false);
+        }
+        Call(pet, "StopKeyboardControl");
+        Require(GetField(pet, "_armWindow") == null && ((Image)GetField(pet, "_sprite")!).Clip == null &&
+            Animation(pet) == "idle" && pet.Position == start, "Leaving play must restore Luffy in place.");
     }
 
     private static void AdvanceCelebration(Window pet)

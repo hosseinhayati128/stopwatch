@@ -61,7 +61,7 @@ internal sealed partial class DesktopPetWindow
             screen = new PixelPoint(cursor.X, cursor.Y);
             var point = this.PointToClient(screen);
             UpdateNativeToolPointer(WindowsPetClickObserver.TopLevelAt(cursor.X, cursor.Y));
-            if (_cursorPush != null || IsCursorNearPet(point, 8))
+            if (IsKeyboardControlled || _cursorPush != null || IsCursorNearPet(point, 8))
                 buttonDown = GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0
                     || GetAsyncKeyState(5) < 0 || GetAsyncKeyState(6) < 0;
             return point;

@@ -600,6 +600,7 @@ internal static partial class DesktopPetControlChecks
         settings.TodoAppearance.Profile = "pixel";
         Desktop.GetType("StopwatchOverlay.Desktop.ThemeResources")!
             .GetMethod("ApplyApplication", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [settings.ThemeMode]);
+        DeleteTodoNativeChecks.Desktop("DesktopPageAppearance", "Initialize", settings);
         var controller = (ControllerWindow)Activator.CreateInstance(typeof(ControllerWindow), Internal, null, [settings], null)!;
         try
         {
@@ -657,8 +658,51 @@ internal static partial class DesktopPetControlChecks
             Require(IsPanelOnScreen(), "A click inside the pinned panel must keep it open.");
             PressAt(new PixelPoint(area.Right - 1, area.Bottom - 1));
             Require(!popup.IsOpen, "An outside click must dismiss the pinned panel.");
+            foreach (int scale in new[] { 70, 100, 125, 90 })
+            {
+                settings.UiScalePercent = scale;
+                DeleteTodoNativeChecks.Desktop("DesktopPageAppearance", "Apply", settings, true);
+                ClockOverlayChecks.Pump(60);
+                VerifyPunchBody(pet);
+            }
         }
-        finally { controller.Close(); }
+        finally
+        {
+            controller.Close();
+            DeleteTodoNativeChecks.Desktop("DesktopPageAppearance", "Shutdown");
+        }
+    }
+
+    private static void VerifyPunchBody(Window pet)
+    {
+        var type = pet.GetType();
+        type.GetField("_feetAligned", Internal)!.SetValue(pet, true);
+        Call(pet, "ToggleKeyboardControlCore");
+        foreach (bool left in new[] { false, true })
+        {
+            Call(pet, "Play", "pistol_hit");
+            type.GetField("_frameIndex", Internal)!.SetValue(pet, 22);
+            Call(pet, "PresentFrame");
+            Call(pet, "LaunchManualPunch", left ? new Point(-250, 50) : new Point(400, -250), Environment.TickCount64);
+            var sprite = (Image)type.GetField("_sprite", Internal)!.GetValue(pet)!;
+            using var body = new RenderTargetBitmap(PixelSize.FromSize(pet.ClientSize, pet.RenderScaling),
+                new Vector(96 * pet.RenderScaling, 96 * pet.RenderScaling));
+            body.Render((Control)pet.Content!);
+            var pixels = GC.AllocateArray<byte>(body.PixelSize.Width * body.PixelSize.Height * 4, pinned: true);
+            body.CopyPixels(new PixelRect(body.PixelSize), Marshal.UnsafeAddrOfPinnedArrayElement(pixels, 0),
+                pixels.Length, body.PixelSize.Width * 4);
+            byte Alpha(int x, int y)
+            {
+                var location = sprite.PointToScreen(new Point(x * sprite.Bounds.Width / 256, y * sprite.Bounds.Height / 256))
+                    - pet.PointToScreen(default);
+                return pixels[(location.Y * body.PixelSize.Width + location.X) * 4 + 3];
+            }
+            Require(Alpha(127, 131) > 200 && Alpha(65, 169) > 200, "The punch must preserve the mouth and rear hand.");
+            for (int y = 130; y < 162; y++)
+                for (int x = 170; x < 249; x++)
+                    Require(Alpha(x, y) < 10, $"A second horizontal arm remains at {x},{y}.");
+        }
+        Call(pet, "StopKeyboardControl");
     }
 
     internal static void RunPetControls()
@@ -750,6 +794,9 @@ internal static partial class DesktopPetControlChecks
             }
             Require(Controlling(), "Win+F4, G must re-enter play.");
             var before = pet.Position;
+            Require(KeyEvent(PetKey.Space, 0x20, true), "Game mode must capture Space.");
+            KeyEvent(PetKey.Space, 0x20, false);
+            WaitUntil(() => (bool)pet.GetType().GetProperty("IsPunching", Internal)!.GetValue(pet)!);
             Require(KeyEvent(PetKey.Left, 0x25, true), $"Luffy did not handle the left arrow (active={Controlling()}).");
             WaitUntil(() => pet.Position.X < before.X);
             KeyEvent(PetKey.Left, 0x25, false);

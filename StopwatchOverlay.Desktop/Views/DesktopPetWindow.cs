@@ -332,6 +332,7 @@ internal sealed partial class DesktopPetWindow : Window
 
     private void AdvanceFrame()
     {
+        if (_armWindow != null) return;
         // Locomotion cels are driven by distance and jump physics, including held poses.
         if (_movement != null && _movementClip == _animationName) return;
         var frames = CurrentClip.Frames;
@@ -348,6 +349,8 @@ internal sealed partial class DesktopPetWindow : Window
         {
             if (_punchArmed && frames[_frameIndex].Impact) StrikeCursor();
             PresentFrame();
+            if (IsKeyboardControlled && frames[_frameIndex].Impact && ReadPointer(out _, out _) is { } target)
+                LaunchManualPunch(target, Environment.TickCount64);
             return;
         }
         if (_queuedCelebrations > 0)
@@ -374,6 +377,7 @@ internal sealed partial class DesktopPetWindow : Window
         _isFidgeting = fidgeting;
         if (IsPunching)
         {
+            ClosePunchArm();
             StopCursorPush();
             _punchArmed = false;
             _punchFacing.ScaleX = 1;
@@ -395,10 +399,12 @@ internal sealed partial class DesktopPetWindow : Window
     private void PresentFrame()
     {
         var frame = CurrentClip.Frames[_frameIndex];
+        bool manual = IsKeyboardControlled && IsPunching;
+        if (manual && frame.Impact) frame = _animations["pistol_practice"].Frames[_frameIndex + 1];
         _sprite.Source = _lookIndex >= 0 ? _lookFrames[_lookIndex] :
             frame.Impact && _contactPose != null ? _contactPose : _frameImages[frame];
         if (_movement != null || _feetAligned) AlignVisibleFeet();
-        _frameTimer.Interval = TimeSpan.FromMilliseconds(frame.DurationMs);
+        _frameTimer.Interval = TimeSpan.FromMilliseconds(manual ? frame.DurationMs * .6 : frame.DurationMs);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

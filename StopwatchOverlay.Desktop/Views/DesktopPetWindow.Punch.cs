@@ -50,6 +50,7 @@ internal sealed partial class DesktopPetWindow
     {
         var pointer = ReadPointer(out bool buttonDown, out var origin);
         if (ResolvePunch(pointer, buttonDown) is not { } target || target == origin || UsesWayland) return;
+        HideTools();
         StartCursorPush(origin, target, Environment.TickCount64);
     }
 
@@ -69,7 +70,7 @@ internal sealed partial class DesktopPetWindow
     private PixelPoint? StepCursorPush(PixelPoint? actual, bool buttonDown, long now)
     {
         if (_cursorPush is not { } push) return null;
-        if (actual != push.Last || !CanPunch(buttonDown))
+        if (actual != push.Last || buttonDown || (!IsKeyboardControlled && !CanPunch(false)))
         {
             StopCursorPush();
             return null;
@@ -113,14 +114,52 @@ internal sealed partial class DesktopPetWindow
         var aim = new Point(256 * x / size.Width, 256 * y / size.Height);
         _contactPose = _punchPoses.MinBy(p => ((Vector)(p.Fist - aim)).Length).Image;
 
+        return PunchDestination(point);
+    }
+
+    private PixelPoint? PunchDestination(Point point)
+    {
+        var size = ClientSize;
         var cursor = this.PointToScreen(point);
         if (Screens.ScreenFromPoint(cursor) is not { } screen) return null;
         var bounds = screen.Bounds;
         var direction = new Vector(point.X - size.Width / 2, point.Y - size.Height / 2);
         if (direction.Length < 4) direction = new Vector(_punchFacing.ScaleX, 0);
-        var push = direction * (70 * RenderScaling / direction.Length);
-        return new PixelPoint(Math.Clamp(cursor.X + (int)Math.Round(push.X), bounds.X, bounds.Right - 1),
-            Math.Clamp(cursor.Y + (int)Math.Round(push.Y), bounds.Y, bounds.Bottom - 1));
+        if (!IsCursorNearPet(point, LookExitDistance + 4))
+        {
+            var nudge = direction * (64 * RenderScaling / direction.Length);
+            return new PixelPoint(
+                (int)Math.Round(Math.Clamp(cursor.X + nudge.X, bounds.X, bounds.Right - 1)),
+                (int)Math.Round(Math.Clamp(cursor.Y + nudge.Y, bounds.Y, bounds.Bottom - 1)));
+        }
+
+        var topLeft = this.PointToScreen(default);
+        var bottomRight = this.PointToScreen(new Point(size.Width, size.Height));
+        int clearance = (int)Math.Ceiling((LookExitDistance + 4) * RenderScaling);
+        int left = topLeft.X - clearance, right = bottomRight.X + clearance;
+        int top = topLeft.Y - clearance, bottom = bottomRight.Y + clearance;
+        double travel = double.PositiveInfinity;
+        int nearest = int.MaxValue;
+        PixelPoint? fallback = null;
+        CheckExit(new PixelPoint(left, cursor.Y), cursor.X - left, -direction.X);
+        CheckExit(new PixelPoint(right, cursor.Y), right - cursor.X, direction.X);
+        CheckExit(new PixelPoint(cursor.X, top), cursor.Y - top, -direction.Y);
+        CheckExit(new PixelPoint(cursor.X, bottom), bottom - cursor.Y, direction.Y);
+        if (!double.IsFinite(travel)) return fallback;
+
+        return new PixelPoint(
+            (int)Math.Round(Math.Clamp(cursor.X + travel * direction.X, bounds.X, bounds.Right - 1)),
+            (int)Math.Round(Math.Clamp(cursor.Y + travel * direction.Y, bounds.Y, bounds.Bottom - 1)));
+
+        void CheckExit(PixelPoint exit, int distance, double outward)
+        {
+            if (exit.X < bounds.X || exit.X >= bounds.Right || exit.Y < bounds.Y || exit.Y >= bounds.Bottom) return;
+            if (outward > 0) travel = Math.Min(travel, distance / outward);
+            // If the punch is aimed off-screen, use the closest exit on the same monitor.
+            if (distance >= nearest) return;
+            nearest = distance;
+            fallback = exit;
+        }
     }
 
     [DllImport("user32.dll")]
