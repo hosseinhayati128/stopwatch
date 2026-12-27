@@ -871,6 +871,19 @@ internal static partial class DesktopPetControlChecks
             Require(KeyEvent(PetKey.Space, 0x20, true), "Game mode must capture Space.");
             KeyEvent(PetKey.Space, 0x20, false);
             WaitUntil(() => (bool)pet.GetType().GetProperty("IsPunching", Internal)!.GetValue(pet)!);
+            if (OperatingSystem.IsLinux())
+            {
+                // Let the window manager process the arm overlay before testing the next movement key.
+                pet.GetType().GetField("_frameIndex", Internal)!.SetValue(pet, 21);
+                bool active = pet.IsActive;
+                Call(pet, "AdvanceFrame");
+                var arm = (Window)pet.GetType().GetField("_armWindow", Internal)!.GetValue(pet)!;
+                var origin = arm.Position;
+                ClockOverlayChecks.Pump(100);
+                Require(Controlling() && arm.IsVisible && !arm.IsActive && (!active || pet.IsActive),
+                    $"The arm must not take keyboard focus (control={Controlling()}, pet={pet.IsActive}, arm={arm.IsActive}).");
+                Require(arm.Position == origin, $"The window manager moved the punch arm from {origin} to {arm.Position}.");
+            }
             Require(KeyEvent(PetKey.Left, 0x25, true), $"Luffy did not handle the left arrow (active={Controlling()}).");
             WaitUntil(() => pet.Position.X < before.X);
             KeyEvent(PetKey.Left, 0x25, false);

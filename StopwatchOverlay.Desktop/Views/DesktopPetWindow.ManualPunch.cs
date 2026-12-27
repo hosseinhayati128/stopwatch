@@ -42,18 +42,22 @@ internal sealed partial class DesktopPetWindow
             SystemDecorations = SystemDecorations.None, CanResize = false, Topmost = true,
             ShowInTaskbar = false, ShowActivated = false, Focusable = false, Content = arm
         };
+        if (_x11Display != 0 && _armWindow.TryGetPlatformHandle() is { HandleDescriptor: "XID" } xid)
+        {
+            // Mutter can focus a managed transient even with ShowActivated=false, ending game mode.
+            // Configure the visual-only overlay before Avalonia maps it on its own X connection.
+            const nuint CWOverrideRedirect = 1 << 9;
+            var attributes = new XSetWindowAttributes { OverrideRedirect = 1 };
+            XChangeWindowAttributes(_x11Display, (nuint)xid.Handle, CWOverrideRedirect, ref attributes);
+            XShapeCombineRectangles(_x11Display, (nuint)xid.Handle, 2, 0, 0, 0, 0, 0, 0);
+            XSync(_x11Display, 0);
+        }
         _armWindow.Show(this);
         if (_armWindow.TryGetPlatformHandle()?.Handle is { } handle)
         {
             PlatformServices.WindowOverlay.SetNoActivateToolWindow(handle);
             PlatformServices.WindowOverlay.SetClickThrough(handle, true);
             PlatformServices.WindowOverlay.SetCaptureAffinity(handle, _hideToolsFromCapture);
-            if (_x11Display != 0)
-            {
-                // Empty X11 input shape lets clicks reach the window behind the arm.
-                XShapeCombineRectangles(_x11Display, (nuint)handle, 2, 0, 0, 0, 0, 0, 0);
-                XFlush(_x11Display);
-            }
         }
         // Remove just the outgoing arm from the open-mouth cel, keeping the hat and sandals.
         _sprite.Clip = Geometry.Parse("M0,0 H256 V118 H163 L156,130 L144,139 L132,141.5 L115,143 H106 V158 H116 V166 H256 V256 H0 Z");
@@ -193,6 +197,24 @@ internal sealed partial class DesktopPetWindow
             dc.DrawImage(image, new Rect(0, 0, 256, 256));
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XSetWindowAttributes
+    {
+        public nuint BackgroundPixmap, BackgroundPixel, BorderPixmap, BorderPixel;
+        public int BitGravity, WindowGravity, BackingStore;
+        public nuint BackingPlanes, BackingPixel;
+        public int SaveUnder;
+        public nint EventMask, DoNotPropagateMask;
+        public int OverrideRedirect;
+        public nuint Colormap, Cursor;
+    }
+
+    [DllImport("libX11.so.6")]
+    private static extern int XChangeWindowAttributes(nint display, nuint window, nuint mask, ref XSetWindowAttributes attributes);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XSync(nint display, int discard);
 
     [DllImport("libXext.so.6")]
     private static extern void XShapeCombineRectangles(nint display, nuint window, int kind, int x, int y,
