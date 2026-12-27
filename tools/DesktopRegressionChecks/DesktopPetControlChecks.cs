@@ -423,6 +423,8 @@ internal static partial class DesktopPetControlChecks
 
             var scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [read], null)!;
             var scan = scannerType.GetMethod("Update", Internal)!;
+            var sampleTime = scannerType.GetField("_lastSample", Internal)!;
+            int side = 32;
             var pet = Activator.CreateInstance(movement, Internal, null, [area, 32, 1d, start], null)!;
             var step = movement.GetMethod("Step", Internal)!;
             PixelPoint At() => (PixelPoint)movement.GetProperty("Position", Internal)!.GetValue(pet)!;
@@ -430,7 +432,7 @@ internal static partial class DesktopPetControlChecks
             {
                 for (int i = 0; i < 80; i++)
                 {
-                    var edges = scan.Invoke(scanner, [area, At(), 32, 1d]);
+                    var edges = scan.Invoke(scanner, [area, At(), side, 1d]);
                     step.Invoke(pet, [1d / 60, 0, false, false, i == 0 && drop, edges]);
                 }
             }
@@ -462,6 +464,34 @@ internal static partial class DesktopPetControlChecks
             Fall();
             Require(At().Y + 32 == 111, "A long, low-contrast divider should support Luffy.");
 
+            bool trackVisible = true;
+            Func<PixelRect, int[], bool> videoTrack = (region, pixels) =>
+            {
+                for (int y = 0; y < region.Height; y++)
+                {
+                    int row = region.Y + y;
+                    int color = trackVisible && row is >= 112 and < 118 ? 0xBCBCBC : 0xFCFCFC;
+                    Array.Fill(pixels, color, y * region.Width, region.Width);
+                    if (At().Y + side == 112 && row is 110 or 111)
+                        Array.Fill(pixels, 0x5F3120, y * region.Width + At().X + 6 - region.X, 20);
+                }
+                return true;
+            };
+            scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [videoTrack], null)!;
+            pet = Activator.CreateInstance(movement, Internal, null, [area, side, 1d, start], null)!;
+            Fall();
+            Require(At().Y + side == 112, "Luffy must land on the top of the video progress bar.");
+            for (int sample = 0; sample < 3; sample++)
+            {
+                ClockOverlayChecks.Pump(90);
+                Fall();
+                Require(At().Y + side == 112, "Covered feet must stay on the top of the progress bar after a fresh scan.");
+            }
+            trackVisible = false;
+            ClockOverlayChecks.Pump(90);
+            Fall();
+            Require(At().Y + side == area.Bottom, "A progress bar that fades away must release Luffy.");
+
             bool panelVisible = true;
             Func<PixelRect, int[], bool> shadowedPanel = (region, pixels) =>
             {
@@ -489,6 +519,50 @@ internal static partial class DesktopPetControlChecks
             ClockOverlayChecks.Pump(100);
             Fall();
             Require(At().Y + 32 == area.Bottom, "An erased edge must not survive as a phantom sandal-shaped ledge.");
+
+            var slideStart = new PixelPoint(128, 12);
+            panelVisible = true;
+            bool sandalsVisible = false;
+            Func<PixelRect, int[], bool> slide = (region, pixels) =>
+            {
+                var location = At();
+                bool obscured = sandalsVisible && location.Y + side == 98;
+                for (int y = 0; y < region.Height; y++)
+                    for (int x = 0; x < region.Width; x++)
+                    {
+                        int sx = region.X + x, sy = region.Y + y;
+                        int top = sx % 4 == 0 ? 99 : 98;
+                        bool inCard = panelVisible && sx is >= 156 and < 280 && sy >= top && sy < 145;
+                        if (obscured && sy is 96 or 97 && sx >= location.X + 16 && sx < location.X + 48)
+                            pixels[y * region.Width + x] = 0x333333;
+                        else
+                            pixels[y * region.Width + x] = inCard ? 0xE2E4E7 : 0xFFFFFF;
+                    }
+                return true;
+            };
+            scanner = Activator.CreateInstance(scannerType, BindingFlags.Public | Internal, null, [slide], null)!;
+            side = 64;
+            pet = Activator.CreateInstance(movement, Internal, null, [area, side, 1d, slideStart], null)!;
+            Fall();
+            Require(At().Y + 64 == 98, "A slide border with one-pixel variation must support a landing.");
+            sandalsVisible = true;
+            for (int sample = 0; sample < 3; sample++)
+            {
+                sampleTime.SetValue(scanner, 0L);
+                Fall();
+                Require(At().Y + 64 == 98, "A border visible on only one side must still hold Luffy after a fresh scan.");
+            }
+            for (int frame = 0; frame < 25; frame++)
+            {
+                if (frame % 5 == 0) sampleTime.SetValue(scanner, 0L);
+                step.Invoke(pet, [1d / 60, 1, false, false, false, scan.Invoke(scanner, [area, At(), side, 1d])]);
+                Require(At().Y + 64 == 98, "A painted ledge must keep supporting Luffy as the scan follows his run.");
+            }
+            Require(At().X > slideStart.X + 90, "Luffy must run beyond the originally confirmed border.");
+            panelVisible = false;
+            sampleTime.SetValue(scanner, 0L);
+            Fall();
+            Require(At().Y + 64 == area.Bottom, "Luffy must fall when the slide border is erased.");
         }
         finally
         {

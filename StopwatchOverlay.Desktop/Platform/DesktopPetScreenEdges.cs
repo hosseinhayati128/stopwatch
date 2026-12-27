@@ -36,6 +36,22 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
             // A new segment entirely under the pet can be the bottom of his own sprite.
             _edges.RemoveAll(e => e.Top == feet && e.Left >= position.X && e.Right <= position.X + side &&
                 !confirmed.Any(p => p.Left < e.Right && e.Left < p.Right));
+            // Rejoin a verified contact with the parts found in this scan. Carrying only
+            // the overlap of successive scans makes the ledge shrink as the pet runs.
+            double footX = position.X + side / 2d;
+            foreach (var contact in confirmed)
+            {
+                if (!contact.Contains(footX)) continue;
+                int left = contact.Left, right = contact.Right;
+                _edges.RemoveAll(edge =>
+                {
+                    if (edge.Top != feet || edge.Left > right || edge.Right < left) return false;
+                    left = Math.Min(left, edge.Left);
+                    right = Math.Max(right, edge.Right);
+                    return true;
+                });
+                _edges.Add(new DesktopPetPlatform(left, right, feet));
+            }
             for (int i = 0; i < _edges.Count; i++)
             {
                 var edge = _edges[i];
@@ -50,14 +66,14 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
         var confirmed = new List<DesktopPetPlatform>();
         if (feet <= region.Y || feet >= region.Bottom || feet <= _lastRegion.Y || feet >= _lastRegion.Bottom)
             return confirmed;
-        // The last unobstructed sample tells us what was behind the sandals. Bridge a covered
-        // section only between pixels that still show both original sides of this exact edge.
+        // The last unobstructed sample tells us what was behind the sandals. Near a corner,
+        // the border may still be visible on just one side of the pet.
         foreach (var edge in _previous)
         {
             if (edge.Top != feet) continue;
             int left = Math.Max(edge.Left, Math.Max(region.X, _lastRegion.X));
             int right = Math.Min(edge.Right, Math.Min(region.Right, _lastRegion.Right));
-            int first = right, last = left - 1;
+            int first = right, last = left - 1, visibleMatches = 0, borderMatches = 0;
             int origin = (feet - 1 - _lastRegion.Y) * _lastRegion.Width - _lastRegion.X;
             int row = (feet - 1 - region.Y) * region.Width - region.X;
             for (int x = left; x < right; x++)
@@ -67,15 +83,29 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
                     Math.Abs(ColorStep(_pixels[i + region.Width], _lastPixels[old + _lastRegion.Width])) > 4) continue;
                 first = Math.Min(first, x);
                 last = x;
+                if (x < petLeft || x >= petRight) visibleMatches++;
+                if (Math.Abs(ColorStep(_pixels[i], _pixels[i + region.Width])) >= 5) borderMatches++;
             }
             if (last < first) continue;
-            confirmed.Add(new DesktopPetPlatform(first, last + 1, feet));
-            for (int x = Math.Max(first + 1, petLeft); x < Math.Min(last, petRight); x++)
+            int confirmedLeft = first, confirmedRight = last + 1;
+            int restoreLeft = visibleMatches >= 8 ? left : first + 1;
+            int restoreRight = visibleMatches >= 8 ? right : last;
+            for (int x = Math.Max(restoreLeft, petLeft); x < Math.Min(restoreRight, petRight); x++)
             {
-                int i = x + row, old = x + origin;
-                if (Math.Abs(ColorStep(_pixels[i + region.Width], _lastPixels[old + _lastRegion.Width])) <= 4)
-                    _pixels[i] = _lastPixels[old];
+                if (SameBelow(x)) _pixels[x + row] = _lastPixels[x + origin];
             }
+            if (borderMatches < 8) continue;
+
+            // At a rounded end all visible evidence can be on one side. Extend toward the
+            // covered part only while the original underside of the border is still there.
+            while (confirmedLeft > Math.Max(left, petLeft) && confirmedLeft <= petRight &&
+                SameBelow(confirmedLeft - 1)) confirmedLeft--;
+            while (confirmedRight < Math.Min(right, petRight) && confirmedRight >= petLeft &&
+                SameBelow(confirmedRight)) confirmedRight++;
+            confirmed.Add(new DesktopPetPlatform(confirmedLeft, confirmedRight, feet));
+
+            bool SameBelow(int x) =>
+                Math.Abs(ColorStep(_pixels[x + row + region.Width], _lastPixels[x + origin + _lastRegion.Width])) <= 4;
         }
         return confirmed;
     }
@@ -100,20 +130,30 @@ internal sealed class DesktopPetScreenEdges(Func<PixelRect, int[], bool> readPix
         }
         for (int y = 0; y + 1 < region.Height; y++)
         {
-            int row = y * region.Width, start = 0, previous = 0, peak = 0;
+            int row = y * region.Width, start = 0, previous = 0, peak = 0, onRow = 0;
             for (int x = 0; x <= region.Width; x++)
             {
                 int delta = x < region.Width ? pixels[row + x] : 0;
-                int direction = delta >= 5 ? 1 : delta <= -5 ? -1 : 0;
+                int ridge = delta;
+                if (ridge == 0 && x < region.Width)
+                {
+                    // Soft or compressed slide borders can alternate between adjacent pixel rows.
+                    int above = y > 0 ? pixels[row + x - region.Width] : 0;
+                    int below = y + 2 < region.Height ? pixels[row + x + region.Width] : 0;
+                    ridge = Math.Abs(above) >= Math.Abs(below) ? above : below;
+                }
+                int direction = Math.Sign(ridge);
                 if (direction != previous)
                 {
                     // A long, faint divider is common in dark themes. Short ledges need a clearer outline.
-                    if (previous != 0 && x - start >= (peak >= 12 ? minRun : minRun * 2))
+                    if (previous != 0 && onRow * 2 > x - start && x - start >= (peak >= 12 ? minRun : minRun * 2))
                         edges.Add(new DesktopPetPlatform(region.X + start, region.X + x, region.Y + y + 1));
                     start = x;
                     previous = direction;
                     peak = 0;
+                    onRow = 0;
                 }
+                if (delta != 0) onRow++;
                 peak = Math.Max(peak, Math.Abs(delta));
             }
         }
