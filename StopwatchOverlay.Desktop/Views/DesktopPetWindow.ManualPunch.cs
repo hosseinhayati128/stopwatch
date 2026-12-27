@@ -66,16 +66,27 @@ internal sealed partial class DesktopPetWindow
         if (arm.Step(now))
         {
             var tip = _armWindow.PointToScreen(arm.Tip);
-            if (point == null || down || ((Vector)(this.PointToClient(tip) - point.Value)).Length > Math.Max(8, ClientSize.Width * .07))
+            if (_animationName == "pistol_practice" || point == null || down ||
+                ((Vector)(this.PointToClient(tip) - point.Value)).Length > Math.Max(8, ClientSize.Width * .07))
+            {
                 _animationName = "pistol_practice";
-            else if (_animationName == "pistol_hit" && !UsesWayland &&
+                arm.Missed = true;
+                _frameIndex = 24; // Wide eyes, with the original arm still masked.
+                PresentFrame();
+            }
+            else if (!UsesWayland &&
                 PunchDestination(point.Value) is { } to && to != this.PointToScreen(point.Value))
                 StartCursorPush(this.PointToScreen(point.Value), to, now);
         }
         if (arm.Elapsed >= 460)
         {
             ClosePunchArm();
-            AdvanceFrame();
+            if (arm.Missed)
+            {
+                _frameIndex = 31; // First cheek contact. Skip the drawn horizontal return.
+                PresentFrame();
+            }
+            else AdvanceFrame();
         }
     }
 
@@ -90,8 +101,34 @@ internal sealed partial class DesktopPetWindow
     {
         private static readonly Pen Outline = new(Brush.Parse("#23130F"), 2);
         private static readonly IBrush Skin = Brush.Parse("#FBC48F");
+        private static readonly Pen ArmOutline = new(Outline.Brush, 19, lineCap: PenLineCap.Round);
+        private static readonly Pen ArmFill = new(Skin, 15, lineCap: PenLineCap.Round);
         public Point Tip => shoulder + reach;
         public long Elapsed { get; private set; }
+        public bool Missed { get; set; }
+
+        public Vector Fist
+        {
+            get
+            {
+                var delta = new Vector(reach.X * facing, reach.Y) / scale;
+                if (Missed)
+                {
+                    // Shift from the shoulder to the cheek early, then travel parallel to the throw.
+                    double t = Math.Clamp((Elapsed - 140) / 320d, 0, 1);
+                    double remaining = (1 - t) * ((1 - t) * (1 + 2 * t) + .35 * t * t);
+                    var cheek = new Vector(35, -19);
+                    // Inside the reach of a curled arm, take the direct path to avoid extending again.
+                    if (delta.Length < 90) return cheek + (delta - cheek) * remaining;
+                    double shift = Math.Min(1, (1 - remaining) * Math.Min(delta.Length / 90, 2.5));
+                    return delta * remaining + cheek * (shift * (2 - shift));
+                }
+                double launch = Math.Min(1, Elapsed / 140d);
+                double back = Math.Clamp((Elapsed - 210) / 250d, 0, 1);
+                double amount = launch * launch * (1 - back * back * (3 - 2 * back));
+                return new Vector(130, -5) * (1 - amount) * (.35 + .65 * back) + delta * amount;
+            }
+        }
 
         public bool Step(long now)
         {
@@ -103,17 +140,34 @@ internal sealed partial class DesktopPetWindow
 
         public override void Render(DrawingContext dc)
         {
-            // Accelerate out, hold contact, then gather the arm back into the drawn recoil.
-            double launch = Math.Min(1, Elapsed / 140d);
-            double back = Math.Clamp((Elapsed - 210) / 250d, 0, 1);
-            double amount = launch * launch * (1 - back * back * (3 - 2 * back));
-            var drawn = new Vector(130, -5);
-            var delta = new Vector(reach.X * facing, reach.Y) / scale;
-            var fist = drawn * (1 - amount) * (.35 + .65 * back) + delta * amount;
+            var fist = Fist;
             double angle = Math.Atan2(fist.Y, fist.X);
             using var local = dc.PushTransform(new Matrix(scale * facing, 0, 0, scale, shoulder.X, shoulder.Y));
             dc.DrawRectangle(Skin, Outline, new Rect(-4, -10, 16, 19), 3, 3);
+            if (Missed)
+            {
+                // Curl the wrist under the fist into the cheek pose without moving the knuckles off course.
+                double t = Math.Clamp((Elapsed - 300) / 160d, 0, 1);
+                double curl = t * t * (3 - 2 * t);
+                angle += (-2.65 - angle) * curl;
+                var axis = new Vector(Math.Cos(angle), Math.Sin(angle));
+                var elbow = fist * .33 * (1 - curl) + new Vector(29, 42) * curl;
+                var wrist = fist - axis * 10;
+                var curve = new StreamGeometry();
+                using (var path = curve.Open())
+                {
+                    path.BeginFigure(default, false);
+                    path.CubicBezierTo((Point)elbow, (Point)(wrist - axis * (fist.Length * .33 * (1 - curl) + 32 * curl)),
+                        (Point)wrist);
+                    path.EndFigure(false);
+                }
+                dc.DrawGeometry(null, ArmOutline, curve);
+                dc.DrawGeometry(null, ArmFill, curve);
+                DrawFist(dc, fist, angle);
+                return;
+            }
             using var rotate = dc.PushTransform(Matrix.CreateRotation(angle));
+            double back = Math.Clamp((Elapsed - 210) / 250d, 0, 1);
             double length = fist.Length - 10;
             double bend = Math.Min(85, length * .28) * Math.Sin(back * Math.PI);
             var arm = new StreamGeometry();
@@ -128,7 +182,13 @@ internal sealed partial class DesktopPetWindow
             }
             dc.DrawGeometry(Skin, Outline, arm);
             // Keep the original clenched hand at its drawn size, including the knuckle lines.
-            using var hand = dc.PushTransform(Matrix.CreateTranslation(fist.Length - 232, -146));
+            DrawFist(dc, new Vector(fist.Length, 0), 0);
+        }
+
+        private void DrawFist(DrawingContext dc, Vector fist, double angle)
+        {
+            using var hand = dc.PushTransform(Matrix.CreateTranslation(-232, -146) *
+                Matrix.CreateRotation(angle) * Matrix.CreateTranslation(fist.X, fist.Y));
             using var clip = dc.PushClip(new Rect(214, 125, 42, 40));
             dc.DrawImage(image, new Rect(0, 0, 256, 256));
         }

@@ -1286,7 +1286,12 @@ internal static class DesktopPetChecks
             Call(pet, "StepKeyboardControl");
             Require(Animation(pet) == "pistol_hit" && GetField(pet, "_movement") == null,
                 "Space must start the wind-up without dropping a stationary pet.");
-            var aim = attempt == 2 ? new Point(-120, 115) : new Point(370, -70);
+            var aim = attempt switch
+            {
+                2 => new Point(-120, 115),
+                4 => new Point(-80, 320),
+                _ => new Point(370, -70)
+            };
             SetField(pet, "_frameIndex", 22);
             Call(pet, "PresentFrame");
             Call(pet, "LaunchManualPunch", aim, 0L);
@@ -1302,9 +1307,31 @@ internal static class DesktopPetChecks
             bool wayland = (bool)pet.GetType().GetProperty("UsesWayland", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
             Require((GetField(pet, "_cursorPush") != null) == (attempt <= 2 && !wayland), "Only a hit should push the cursor.");
             Call(pet, "StopCursorPush");
+            if (attempt >= 3)
+            {
+                Vector Fist() => (Vector)arm.GetType().GetProperty("Fist")!.GetValue(arm)!;
+                var throwVector = Fist();
+                var previous = throwVector;
+                foreach (long ms in new long[] { 180, 240, 300, 360, 420, 459 })
+                {
+                    Call(pet, "StepManualPunch", aim, false, ms);
+                    var current = Fist();
+                    var travel = previous - current;
+                    Require(travel.X * throwVector.X + travel.Y * throwVector.Y > 0,
+                        "A miss must keep retracting without a pause or second throw.");
+                    if (ms > 300)
+                        Require(Math.Abs(travel.X * throwVector.Y - travel.Y * throwVector.X) < .001,
+                            "The fist must approach the cheek along the original throw direction.");
+                    previous = current;
+                }
+                Require((previous - new Vector(35, -19)).Length < 2 && window.IsVisible,
+                    "The moving fist must reach the cheek before handing off to the impact drawing.");
+            }
             if (attempt == 4) break;
             Call(pet, "StepManualPunch", aim, false, 460L);
             Require(!window.IsVisible && GetField(pet, "_armWindow") == null, "The extended arm must retract.");
+            Require((int)GetField(pet, "_frameIndex")! == (attempt == 3 ? 31 : 23),
+                "Only a miss should skip the horizontal return and go straight to cheek contact.");
             for (int i = 0; i < 60 && Animation(pet).StartsWith("pistol_"); i++) Call(pet, "AdvanceFrame");
             Call(pet, "ApplyMovementKey", space, true);
             Call(pet, "StepKeyboardControl");
