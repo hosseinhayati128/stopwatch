@@ -34,6 +34,16 @@ public static class ObsidianNotesSync
     public const string NotesFileName = "Notes.md";
     public const string RemindersFileName = "Reminders.md";
 
+    public static string GetNotesFolder(string vaultFolder, string? notesSubfolder = null)
+    {
+        string root = Path.TrimEndingDirectorySeparator(vaultFolder.Trim()).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        string folder = string.IsNullOrWhiteSpace(notesSubfolder) ? DefaultNotesFolder : notesSubfolder.Trim();
+        string suffix = Path.TrimEndingDirectorySeparator(folder).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return !Path.IsPathRooted(folder) && (root.Equals(suffix, comparison) || root.EndsWith(Path.DirectorySeparatorChar + suffix, comparison))
+            ? root : Path.Combine(root, folder);
+    }
+
     public static string GetFileName(NoteType type) => type switch
     {
         NoteType.Todo => TodosFileName,
@@ -69,8 +79,7 @@ public static class ObsidianNotesSync
 
         try
         {
-            string subfolder = string.IsNullOrWhiteSpace(notesSubfolder) ? DefaultNotesFolder : notesSubfolder.Trim();
-            string folderPath = Path.Combine(vaultFolder.Trim(), subfolder);
+            string folderPath = GetNotesFolder(vaultFolder, notesSubfolder);
             if (!Directory.Exists(folderPath))
             {
                 Directory.CreateDirectory(folderPath);
@@ -144,8 +153,7 @@ public static class ObsidianNotesSync
 
     private static NoteSyncResult ChangeTask(string vaultFolder, NoteEntry entry, bool? completed, string? notesSubfolder, bool validateOnly = false, string? replacementText = null)
     {
-        string folder = string.IsNullOrWhiteSpace(notesSubfolder) ? DefaultNotesFolder : notesSubfolder.Trim();
-        string path = Path.Combine(vaultFolder, folder, GetFileName(entry.Type));
+        string path = Path.Combine(GetNotesFolder(vaultFolder, notesSubfolder), GetFileName(entry.Type));
         string? temporary = null;
         try
         {
@@ -364,8 +372,7 @@ public static class ObsidianNotesSync
         if (string.IsNullOrWhiteSpace(vaultFolder))
             return result;
 
-        string subfolder = string.IsNullOrWhiteSpace(notesSubfolder) ? DefaultNotesFolder : notesSubfolder.Trim();
-        string folderPath = Path.Combine(vaultFolder.Trim(), subfolder);
+        string folderPath = GetNotesFolder(vaultFolder, notesSubfolder);
         if (!Directory.Exists(folderPath))
             return result;
 

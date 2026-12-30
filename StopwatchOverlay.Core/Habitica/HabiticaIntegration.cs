@@ -44,8 +44,9 @@ public sealed partial class HabiticaIntegration
     {
         if (string.IsNullOrWhiteSpace(s.ObsidianVaultFolder) || !Directory.Exists(s.ObsidianVaultFolder)) throw new IOException("Vault unavailable.");
         string root = Path.GetFullPath(s.ObsidianVaultFolder);
-        string folder = Path.GetFullPath(Path.Combine(root, s.NotesSubfolder));
-        if (!folder.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("Invalid notes folder.");
+        string selected = ObsidianNotesSync.GetNotesFolder(root, s.NotesSubfolder);
+        string folder = Path.GetFullPath(selected);
+        if (selected != Path.TrimEndingDirectorySeparator(root) && !folder.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("Invalid notes folder.");
         return Path.Combine(folder, ".stopwatch-habitica.json");
     }
     private static string Key(NoteEntry e) => $"{e.Type}:{e.Timestamp:yyyy-MM-ddTHH:mm}:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(e.Text.Replace("\r\n", "\n").Trim())));

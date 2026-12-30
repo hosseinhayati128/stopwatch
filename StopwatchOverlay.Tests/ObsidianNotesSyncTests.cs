@@ -18,6 +18,38 @@ public sealed class ObsidianNotesSyncTests : IDisposable
         Directory.CreateDirectory(_testDirectory);
     }
 
+    [Theory]
+    [InlineData("Notes")]
+    [InlineData("Tasks")]
+    public void SelectedNotesFolder_UsesSameTasksAndMetadataAsParentVault(string name)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_testDirectory, name)).FullName;
+        string selected = folder + Path.DirectorySeparatorChar;
+        var saved = ObsidianNotesSync.AppendEntry(selected, NoteType.Todo, "Keep here", name);
+        Assert.True(saved.Success);
+        Assert.Equal(Path.Combine(folder, "Todos.md"), saved.TargetFilePath);
+        var entry = Assert.Single(ObsidianNotesSync.LoadAllNotes(_testDirectory, name));
+        Assert.True(TodoOrganizationStore.SetPriority(selected, entry, 1, name).Success);
+        Assert.Equal(1, TodoOrganizationStore.Load(_testDirectory, name).GetPriority(entry));
+        Assert.True(ObsidianNotesSync.SetTodoCompleted(selected, entry, true, name).Success);
+        Assert.True(Assert.Single(ObsidianNotesSync.LoadAllNotes(selected, name)).IsCompleted);
+        Assert.Equal(folder, TelegramNotesSync.GetTodoVaultKey(new AppSettings
+            { ObsidianVaultFolder = selected, NotesSubfolder = name }));
+        Assert.False(Directory.Exists(Path.Combine(folder, name)));
+    }
+
+    [Fact]
+    public void SelectedNotesFolder_LeavesExistingNestedListAlone()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_testDirectory, "Notes")).FullName;
+        string nested = Directory.CreateDirectory(Path.Combine(folder, "Notes")).FullName;
+        string file = Path.Combine(nested, "Todos.md");
+        File.WriteAllText(file, "Separate list");
+        Assert.True(ObsidianNotesSync.AppendEntry(folder, NoteType.Todo, "Outer task").Success);
+        Assert.Equal("Separate list", File.ReadAllText(file));
+        Assert.Equal("Outer task", Assert.Single(ObsidianNotesSync.LoadAllNotes(_testDirectory)).Text);
+    }
+
     public void Dispose()
     {
         try

@@ -216,8 +216,7 @@ public static class TodoOrganizationStore
     private static string GetPath(string vaultFolder, string? notesSubfolder)
     {
         if (string.IsNullOrWhiteSpace(vaultFolder)) throw new ArgumentException("No Obsidian vault selected.");
-        string folder = string.IsNullOrWhiteSpace(notesSubfolder) ? ObsidianNotesSync.DefaultNotesFolder : notesSubfolder.Trim();
-        return Path.Combine(vaultFolder.Trim(), folder, FileName);
+        return Path.Combine(ObsidianNotesSync.GetNotesFolder(vaultFolder, notesSubfolder), FileName);
     }
 
     private static Preferences Read(string path)

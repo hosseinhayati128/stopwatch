@@ -25,7 +25,7 @@ public static partial class TelegramNotesSync
 
     public static string GetBotIdentity(AppSettings settings) => (settings.TelegramBotToken ?? "").Split(':')[0].Trim();
     public static string GetTodoVaultKey(AppSettings settings) => string.IsNullOrWhiteSpace(settings.ObsidianVaultFolder) ? "" :
-        Path.GetFullPath(Path.Combine(settings.ObsidianVaultFolder, string.IsNullOrWhiteSpace(settings.NotesSubfolder) ? "Notes" : settings.NotesSubfolder.Trim()))
+        Path.GetFullPath(ObsidianNotesSync.GetNotesFolder(settings.ObsidianVaultFolder, settings.NotesSubfolder))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     public static bool MatchesTodo(TelegramSentNoteRecord record, NoteEntry entry)

@@ -88,8 +88,11 @@ public partial class NotesViewerWindow : Window
             return;
         }
 
-        VaultLocationText.Text = $"Vault: {Path.GetFileName(Path.TrimEndingDirectorySeparator(vaultFolder))} / {_settings.NotesSubfolder}";
-        ToolTip.SetTip(VaultLocationText,Path.Combine(vaultFolder,_settings.NotesSubfolder));
+        string notesPath = ObsidianNotesSync.GetNotesFolder(vaultFolder, _settings.NotesSubfolder);
+        string relative = Path.GetRelativePath(vaultFolder, notesPath);
+        VaultLocationText.Text = $"Vault: {Path.GetFileName(Path.TrimEndingDirectorySeparator(vaultFolder))}";
+        if (relative != ".") VaultLocationText.Text += $" / {relative}";
+        ToolTip.SetTip(VaultLocationText, notesPath);
 
         try
         {
