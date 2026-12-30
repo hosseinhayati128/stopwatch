@@ -1311,11 +1311,18 @@ Check("clock toolbar has only Close, Start/Pause and Reset", () => {
     var overlay = new OverlayWindow();
     overlay.ApplyTheme(OverlayThemeCatalog.Pirate, AppThemeCatalog.Pirate);
     var toolbar = overlay.FindControl<Border>("ActionSurface")!;
-    var actions = toolbar.GetLogicalDescendants().OfType<Button>().Where(button => button.IsVisible).Select(button => button.Name).ToArray();
-    Require(actions.SequenceEqual(new[] { "CloseActionButton", "PauseResumeActionButton", "ResetActionButton" }), "Clock toolbar still has extra actions.");
+    var actions = toolbar.GetLogicalDescendants().OfType<Button>().Where(button => button.IsVisible).ToArray();
+    Require(actions.Select(button => button.Name).SequenceEqual(new[] { "CloseActionButton", "PauseResumeActionButton", "ResetActionButton" }), "Clock toolbar still has extra actions.");
     var panel = toolbar.GetVisualDescendants().OfType<NavigatorToolbarPanel>().Single();
-    panel.Measure(new Size(520, 250)); panel.Arrange(new Rect(0, 0, 520, panel.DesiredSize.Height));
-    Require(Math.Abs(panel.Children[0].Bounds.Width - 520 * .24) < 1, "Three dials were shrunk to fit hidden actions.");
+    // The popup sizes to the clock. The available width is only an upper bound.
+    panel.Measure(new Size(520, 250));
+    panel.Arrange(new Rect(panel.DesiredSize));
+    double diameter = panel.Bounds.Width * .24;
+    foreach (var action in actions)
+    {
+        Require(diameter > 0 && Math.Abs(action.Bounds.Width - diameter) < 1 && Math.Abs(action.Bounds.Height - diameter) < 1,
+            $"{action.Name} expected a {diameter:F2} dial in a {panel.Bounds.Width} toolbar, got {action.Bounds.Size}.");
+    }
     try
     {
         overlay.Show(); overlay.FindControl<Popup>("ActionPopup")!.IsOpen = true;
