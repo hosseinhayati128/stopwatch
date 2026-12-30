@@ -1,0 +1,729 @@
+package app.stopwatch.pocket;
+
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.util.*;
+
+final class TaskPanel extends LinearLayout implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static boolean overlayEditing;
+    static final int PAPER=0xff15242f, SOFT=0xff243845, MINT=0xff79e6bf,
+            WHITE=0xfff3f8fa, GREY=0xffafc3cf, PINK=0xffffaba4;
+    private final Profiles profiles;
+    private String profile;
+    private SharedPreferences db;
+    private final FloatingService host;
+    private final TextView all, today, heading, empty, add, sort;
+    private final FrameLayout content;
+    private ScrollView picker;
+    private boolean manual;
+    private String expanded;
+    private int expandedAt=-1;
+    private static final int[] RANKS={0xffcc3c36,0xffab4a28,0xff9c661d,0xff806824,0xff52704d,
+            0xff226b83,0xff345e9b,0xff60578e,0xff815370,0xff435655};
+    private Typeface body, strong, display;
+    private SharedPreferences appearance;
+    private boolean nika, pixel;
+    private int theme=-1, ink, muted, accent;
+    private Nika.Frame paper;
+    private final LinearLayout toolbar, tabs;
+    private final ListView list;
+    private final Rows adapter = new Rows();
+    private List<Task> tasks = Collections.emptyList();
+    private boolean todayOnly;
+    private String currentDay;
+    private LinearLayout editor;
+    private EditText input;
+
+    int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    static GradientDrawable shape(int color, int radius) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(radius);
+        return bg;
+    }
+    private TextView label(String name, int size, int color) {
+        TextView t = new TextView(getContext());
+        t.setText(name);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(48));
+        return t;
+    }
+    private TextView button(LinearLayout bar, String name, int color, OnClickListener action) {
+        TextView t = label(name, 15, color);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setMinWidth(dp(48));
+        t.setOnClickListener(action);
+        bar.addView(t, new LayoutParams(0,-2,1));
+        return t;
+    }
+
+    private TextView tab(String title,boolean filter) {
+        TextView t=new TextView(getContext()) {
+            private final Paint line=new Paint();
+            @Override protected void onDraw(Canvas c) {
+                super.onDraw(c);
+                if(nika && isSelected()) {
+                    line.setColor(Nika.NAVY);
+                    c.drawRect(0,getHeight()-dp(8),getWidth(),getHeight()-dp(6),line);
+                }
+            }
+        };
+        t.setText(title);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(48));
+        t.setOnClickListener(v->{todayOnly=filter; expanded=null; refresh(); list.setSelection(0);});
+        tabs.addView(t);
+        return t;
+    }
+
+    TaskPanel(Context c, FloatingService service) {
+        super(c);
+        host = service;
+        profiles=new Profiles(c);
+        setOrientation(VERTICAL);
+        // The emblem sits closer to the frame than the inset task rows.
+        setClipToPadding(false);
+        setPadding(dp(12),dp(6),dp(12),dp(12));
+        toolbar = new LinearLayout(c);
+        // Align the two-line title with the centers of the single-line window controls.
+        toolbar.setBaselineAligned(false);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        addView(toolbar);
+        heading = label("My tasks",19,WHITE);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        toolbar.addView(heading,new LayoutParams(0,-2,3));
+        if (host != null) {
+            host.draggable(heading, host::collapse);
+            heading.setContentDescription("Drag to move, tap to minimize");
+            button(toolbar,"−",WHITE,v->host.collapse()).setContentDescription("Minimize");
+            button(toolbar,"×",WHITE,v->host.stopSelf()).setContentDescription("Close overlay");
+        }
+        tabs = new LinearLayout(c);
+        addView(tabs);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabs.setBaselineAligned(false);
+        all=tab("All",false);
+        today=tab("Today",true);
+        sort=label("",11,Nika.NAVY);
+        sort.setOnClickListener(v->sortMenu());
+        tabs.addView(sort,new LayoutParams(0,-2,1));
+        content = new FrameLayout(c);
+        addView(content,new LayoutParams(-1,0,1));
+        empty = label("",15,GREY);
+        content.addView(empty);
+        list = new ListView(c);
+        list.setDivider(null);
+        list.setAdapter(adapter);
+        list.setEmptyView(empty);
+        content.addView(list);
+        add = label("＋  Add task",16,PAPER);
+        add.setOnClickListener(v->{if(picker!=null) dismissPicker(); else edit(null);});
+        addView(add);
+        applyTheme();
+    }
+
+    void applyTheme() {
+        int next=Nika.selected(getContext());
+        if (theme==next || editing()) return;
+        if(picker!=null) dismissPicker();
+        theme=next;
+        nika=theme!=Nika.DARK;
+        pixel=theme==Nika.PIXEL;
+        ink=nika ? Nika.NAVY : WHITE;
+        muted=nika ? Nika.MUTED : GREY;
+        accent=nika ? Nika.NAVY : MINT;
+        paper=nika ? Nika.paper(this,pixel) : null;
+        setBackground(nika ? paper : shape(PAPER,dp(22)));
+        int pad=dp(nika ? 14 : 12);
+        setPadding(pad,dp(nika ? 4 : 6),pad,dp(nika ? 8 : 12));
+        display=nika ? Nika.font(this,"display") : Typeface.DEFAULT_BOLD;
+        body=nika ? Nika.font(this,"body") : Typeface.DEFAULT;
+        strong=nika ? Nika.font(this,"strong") : Typeface.DEFAULT_BOLD;
+        LayoutParams headerLayout=new LayoutParams(-1,-2);
+        if(nika) headerLayout.setMargins(-dp(10),0,-dp(10),0);
+        toolbar.setLayoutParams(headerLayout);
+        heading.setTypeface(display);
+        heading.setTextSize(nika ? (host==null ? 26 : 19) : 19);
+        heading.setTextColor(nika ? Nika.IVORY : WHITE);
+        Drawable crest=nika ? getContext().getDrawable(R.drawable.skull) : null;
+        if (crest!=null) crest.setBounds(0,0,dp(52),dp(52));
+        heading.setCompoundDrawables(crest,null,null,null);
+        heading.setCompoundDrawablePadding(dp(6));
+        heading.setIncludeFontPadding(false);
+        heading.setMaxLines(nika ? 2 : 1);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        for(int i=1;i<toolbar.getChildCount();i++) {
+            TextView control=(TextView)toolbar.getChildAt(i);
+            control.setTextSize(22);
+            control.setText(nika ? "" : i==1 ? "−" : "×");
+            control.setBackground(nika ? new InsetDrawable(getContext().getDrawable(
+                    i==1 ? R.drawable.collapse : R.drawable.close),dp(15)) : null);
+            control.setPadding(0,0,0,0);
+            control.setLayoutParams(new LayoutParams(dp(48),dp(48)));
+        }
+        tabs.setPadding(0,dp(nika ? 5 : 0),0,dp(nika ? 3 : 0));
+        for(TextView t:new TextView[]{all,today}) {
+            t.setMinWidth(dp(nika && t==today ? 52 : 48));
+            t.setTextSize(nika ? 12 : 15);
+            LayoutParams lp=new LayoutParams(-2,-2);
+            if(nika) lp.rightMargin=dp(3);
+            t.setLayoutParams(lp);
+        }
+        sort.setTypeface(body);
+        sort.setTextColor(ink);
+        sort.setBackground(new InsetDrawable(nika ? new Nika.Frame(this,pixel,Nika.CARD,Nika.BRASS)
+                : shape(SOFT,dp(8)),0,dp(6),0,dp(6)));
+        list.setDivider(nika ? new ColorDrawable(pixel ? Color.TRANSPARENT : 0x77956225) : null);
+        list.setDividerHeight(nika ? dp(pixel ? 6 : 1) : 0);
+        empty.setTextColor(nika ? ink : muted);
+        empty.setTypeface(body);
+        empty.setTextSize(nika ? 13 : 15);
+        add.setText(nika ? "+ Add todo" : "＋  Add task");
+        add.setTypeface(display);
+        add.setIncludeFontPadding(!nika);
+        add.setTextColor(nika ? Nika.IVORY : PAPER);
+        add.setBackground(nika ? new InsetDrawable(new Nika.Frame(this,pixel,Nika.NAVY,Nika.GOLD),
+                0,dp(6),0,dp(2)) : shape(MINT,dp(14)));
+        add.setPadding(0,dp(nika ? 2 : 0),0,0);
+        if(isAttachedToWindow()) refresh();
+    }
+
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
+        super.onLayout(changed,l,t,r,b);
+        if(paper!=null) paper.headerHeight(editing() ? 0 : toolbar.getBottom()+dp(3));
+    }
+    private void bindProfile() {
+        if(editing()) return; // Finish the draft against the profile that opened it.
+        if(db!=null) {
+            db.unregisterOnSharedPreferenceChangeListener(this);
+            appearance.unregisterOnSharedPreferenceChangeListener(this);
+        }
+        if(picker!=null) dismissPicker();
+        profile=profiles.active();
+        db=profiles.records(profile);
+        appearance=profiles.options(profile);
+        expanded=null;
+        db.registerOnSharedPreferenceChangeListener(this);
+        appearance.registerOnSharedPreferenceChangeListener(this);
+        refresh();
+        list.setSelection(0);
+    }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        profiles.index.registerOnSharedPreferenceChangeListener(this);
+        bindProfile();
+    }
+    @Override protected void onDetachedFromWindow() {
+        if(host!=null) overlayEditing=false;
+        profiles.index.unregisterOnSharedPreferenceChangeListener(this);
+        db.unregisterOnSharedPreferenceChangeListener(this);
+        appearance.unregisterOnSharedPreferenceChangeListener(this);
+        super.onDetachedFromWindow();
+    }
+    @Override public void onSharedPreferenceChanged(SharedPreferences p,String key) {
+        if(p==profiles.index) {
+            if(!profiles.active().equals(profile)) bindProfile();
+            else refresh();
+            return;
+        }
+        if(p==db || "showCompleted".equals(key) || "manual".equals(key) || "order".equals(key)) refresh();
+    }
+
+    void refresh() {
+        if(db==null) return;
+        currentDay = Task.today();
+        manual=appearance.getBoolean("manual",false);
+        sort.setText(manual ? "Sort: Manual  ▾" : "Sort: Priority  ▾");
+        tasks = Task.select(db.getAll(),todayOnly ? currentDay : null,
+                manual ? appearance.getString("order","") : null);
+        boolean hideDone=!appearance.getBoolean("showCompleted",true);
+        boolean hadTasks=!tasks.isEmpty();
+        if(hideDone) {
+            for(Iterator<Task> i=tasks.iterator();i.hasNext();) if(i.next().done) i.remove();
+        }
+        int left=0;
+        expandedAt=-1;
+        for(int i=0;i<tasks.size();i++) {
+            Task t=tasks.get(i);
+            if(!t.done) left++;
+            if(t.id.equals(expanded)) expandedAt=i;
+        }
+        if(expandedAt<0) expanded=null;
+        boolean named=host!=null && profiles.index.getAll().size()>3;
+        if(nika) {
+            String prefix=named ? profiles.name(profile) : "Todos";
+            heading.setTypeface(named ? strong : display);
+            heading.setTextSize(named ? 13 : host==null ? 26 : 19);
+            SpannableString title=new SpannableString(prefix+"  "+left+"\u00a0open");
+            title.setSpan(new Nika.CountSpan(body,getResources().getDisplayMetrics().scaledDensity*
+                    (host==null ? 13 : 10)),prefix.length()+2,title.length(),0);
+            heading.setText(title);
+        } else heading.setText((named ? profiles.name(profile) : host==null ? "Tasks" : "⠿  Tasks") + " · " + left);
+        for (TextView tab : new TextView[]{all,today}) {
+            boolean active = (tab==today)==todayOnly;
+            tab.setBackground(!nika && active ? shape(SOFT,dp(14)) : null);
+            tab.setTypeface(active || !nika ? strong : body);
+            tab.setTextColor(nika ? (active ? ink : muted) : active ? MINT : GREY);
+            tab.setSelected(active);
+        }
+        empty.setText(hideDone && hadTasks ? "All done.\nTurn on Show completed to see finished tasks."
+                : todayOnly ? "Nothing planned for today" : "Add your first task below");
+        adapter.notifyDataSetChanged();
+        if(picker!=null) content.setVisibility(GONE);
+    }
+
+    private LinearLayout showPicker(String title) {
+        tabs.setVisibility(GONE);
+        content.setVisibility(GONE);
+        add.setText("Cancel");
+        add.setTypeface(strong);
+        picker=new ScrollView(getContext());
+        addView(picker,indexOfChild(add),new LayoutParams(-1,0,1));
+        LinearLayout menu=new LinearLayout(getContext());
+        menu.setOrientation(VERTICAL);
+        picker.addView(menu);
+        TextView caption=label(title,13,ink);
+        caption.setTypeface(strong);
+        menu.addView(caption);
+        return menu;
+    }
+
+    private void dismissPicker() {
+        removeView(picker);
+        picker=null;
+        tabs.setVisibility(VISIBLE);
+        content.setVisibility(VISIBLE);
+        add.setText(nika ? "+ Add todo" : "＋  Add task");
+        add.setTypeface(display);
+    }
+
+    private void sortMenu() {
+        LinearLayout menu=showPicker("Sort tasks");
+        LinearLayout choices=new LinearLayout(getContext());
+        menu.addView(choices);
+        for(boolean mode:new boolean[]{false,true}) {
+            TextView choice=button(choices,mode ? "Manual" : "Priority",mode==manual ?
+                    (nika ? Nika.IVORY : PAPER) : ink,v->{
+                dismissPicker();
+                appearance.edit().putBoolean("manual",mode).apply();
+                list.setSelection(0);
+            });
+            choice.setTextSize(12);
+            choice.setTypeface(strong);
+            choice.setBackground(new InsetDrawable(nika ?
+                    new Nika.Frame(this,pixel,mode==manual ? Nika.NAVY : Nika.CARD,Nika.BRASS)
+                    : shape(mode==manual ? MINT : SOFT,dp(8)),dp(2)));
+        }
+        CheckBox show=new CheckBox(getContext());
+        show.setText("Show completed");
+        show.setTextColor(ink);
+        show.setTypeface(body);
+        show.setTextSize(13);
+        show.setMinHeight(dp(48));
+        show.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        show.setChecked(appearance.getBoolean("showCompleted",true));
+        show.setOnClickListener(v->{
+            dismissPicker();
+            appearance.edit().putBoolean("showCompleted",show.isChecked()).apply();
+        });
+        menu.addView(show);
+    }
+
+    private void badge(TextView view,int rank) {
+        int color=RANKS[rank-1];
+        view.setText(String.valueOf(rank));
+        view.setTextSize(12);
+        view.setTypeface(strong);
+        view.setTextColor(Nika.IVORY);
+        view.setContentDescription("Priority "+rank);
+        view.setBackground(new InsetDrawable(pixel ? new Nika.Frame(view,true,color,color)
+                : shape(color,dp(24)),dp(6),dp(10),dp(6),dp(10)));
+        view.setPadding(0,0,0,0);
+    }
+
+    private void priorityMenu(Task task) {
+        LinearLayout menu=showPicker("Priority · 1 is highest");
+        for(int i=0;i<2;i++) {
+            LinearLayout row=new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_HORIZONTAL);
+            menu.addView(row);
+            for(int j=1;j<=5;j++) {
+                int rank=i*5+j;
+                TextView item=label("",12,ink);
+                badge(item,rank);
+                item.setSelected(rank==task.priority);
+                if(item.isSelected()) item.setPaintFlags(item.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
+                item.setOnClickListener(v->{
+                    dismissPicker();
+                    Task now=read(task.id);
+                    if(now!=null) store(now.rank(rank));
+                    reveal(task.id);
+                });
+                LayoutParams lp=new LayoutParams(dp(40),dp(48));
+                lp.setMargins(dp(3),0,dp(3),0);
+                row.addView(item,lp);
+            }
+        }
+    }
+
+    private Task read(String id) {
+        String value=db.getString(id,null);
+        return value==null ? null : Task.decode(id,value);
+    }
+    private void store(Task task) {
+        db.edit().putString(task.id,task.encode()).apply();
+    }
+    private void deleteTask(String id) {
+        db.edit().remove(id).apply();
+        String old=appearance.getString("order","");
+        if(old.isEmpty()) return;
+        List<String> keys=new ArrayList<>(Arrays.asList(old.split(",")));
+        if(!keys.remove(id)) return;
+        String kept=TextUtils.join(",",keys);
+        // Drop the extra order record when the remaining tasks are already in default order.
+        if(kept.equals(Task.orderOf(Task.select(db.getAll(),null,"")))) kept=null;
+        appearance.edit().putString("order",kept).apply();
+    }
+    private void reveal(String id) {
+        for(int i=0;i<tasks.size();i++) if(tasks.get(i).id.equals(id)) {
+            list.setSelection(i+(expandedAt>=0 && expandedAt<i ? adapter.extra() : 0));
+            return;
+        }
+    }
+    private void move(Task task,int direction) {
+        int target=expandedAt+direction;
+        if(!manual || target<0 || target>=tasks.size() || !task.id.equals(expanded)) return;
+        List<Task> ordered=Task.select(db.getAll(),null,appearance.getString("order",""));
+        String order=Task.swap(ordered,task.id,tasks.get(target).id);
+        if(order!=null) {
+            appearance.edit().putString("order",order).apply();
+            reveal(task.id);
+        }
+    }
+
+    private final class TaskCheck extends CheckBox {
+        private Nika.Frame box,checked;
+        private int current=-1;
+        private final Paint tick=new Paint();
+
+        TaskCheck() {
+            super(TaskPanel.this.getContext());
+            tick.setColor(Nika.IVORY);
+            tick.setStrokeWidth(dp(2));
+            tick.setStrokeCap(Paint.Cap.SQUARE);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (!nika) { super.onDraw(canvas); return; }
+            if(current!=theme) {
+                box=new Nika.Frame(this,pixel,Color.TRANSPARENT,Nika.NAVY);
+                checked=new Nika.Frame(this,pixel,Nika.NAVY,Nika.NAVY);
+                current=theme;
+                tick.setAntiAlias(!pixel);
+            }
+            int x=getWidth()/2,y=getHeight()/2,s=dp(9);
+            Nika.Frame bg=isChecked() ? checked : box;
+            bg.setBounds(x-s,y-s,x+s,y+s);
+            bg.draw(canvas);
+            if (isChecked()) {
+                canvas.drawLine(x-dp(5),y,x-dp(1),y+dp(4),tick);
+                canvas.drawLine(x-dp(1),y+dp(4),x+dp(5),y-dp(4),tick);
+            }
+        }
+    }
+
+    private final class Rows extends BaseAdapter {
+        // Only one group is expanded. Recycle the action bar and subtask rows as they scroll.
+        int extra() {return expandedAt<0 ? 0 : 1+tasks.get(expandedAt).steps.size();}
+        public int getCount() {return tasks.size()+extra();}
+        public int getViewTypeCount() {return 3;}
+        public int getItemViewType(int i) {
+            if(i<=expandedAt || i>expandedAt+extra()) return 0;
+            return i==expandedAt+1 ? 1 : 2;
+        }
+        public Task getItem(int i) {
+            if(getItemViewType(i)!=0) return tasks.get(expandedAt);
+            return tasks.get(i>expandedAt ? i-extra() : i);
+        }
+        public long getItemId(int i) {return i;}
+        private View tools(Task t,LinearLayout row) {
+            if(row==null) {
+                row=new LinearLayout(getContext());
+                row.addView(label("+ Subtask",12,ink),new LayoutParams(0,-2,1));
+                row.addView(label("↑",19,ink),dp(48),dp(48));
+                row.addView(label("↓",19,ink),dp(48),dp(48));
+            }
+            TextView create=(TextView)row.getChildAt(0);
+            create.setTextColor(accent);
+            create.setTypeface(strong);
+            create.setOnClickListener(v->edit(t,t.steps.size()));
+            for(int j=1;j<=2;j++) {
+                int delta=j==1 ? -1 : 1;
+                int index=expandedAt+delta;
+                TextView arrow=(TextView)row.getChildAt(j);
+                boolean enabled=index>=0 && index<tasks.size() && tasks.get(index).done==t.done;
+                arrow.setVisibility(manual ? VISIBLE : GONE);
+                arrow.setTextColor(ink);
+                arrow.setAlpha(enabled ? 1f : .32f);
+                arrow.setEnabled(enabled);
+                arrow.setContentDescription(delta<0 ? "Move up" : "Move down");
+                arrow.setOnClickListener(v->move(t,delta));
+            }
+            return row;
+        }
+        private View step(Task parent,int index,LinearLayout row) {
+            Task.Step s=parent.steps.get(index);
+            if(row==null) {
+                row=new LinearLayout(getContext());
+                row.setPadding(dp(24),0,dp(6),0);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(new TaskCheck(),dp(48),dp(48));
+                TextView text=label("",13,ink);
+                text.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                text.setMaxLines(3);
+                text.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(text,new LayoutParams(0,-2,1));
+            }
+            row.setBackgroundColor(pixel ? 0x99fff0c6 : Color.TRANSPARENT);
+            CheckBox check=(CheckBox)row.getChildAt(0);
+            check.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+            check.setChecked(s.done);
+            check.setContentDescription("Subtask: "+s.text);
+            check.setOnClickListener(v->store(parent.changeStep(index,new Task.Step(s.text,!s.done))));
+            TextView text=(TextView)row.getChildAt(1);
+            text.setText(s.text);
+            text.setTypeface(body);
+            text.setTextColor(s.done ? muted : ink);
+            text.setPaintFlags(s.done ? text.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG
+                    : text.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+            text.setOnClickListener(v->edit(parent,index));
+            return row;
+        }
+        public View getView(int i, View reuse, ViewGroup parent) {
+            LinearLayout row = (LinearLayout)reuse;
+            Task t=getItem(i);
+            if(getItemViewType(i)==1) return tools(t,row);
+            if(getItemViewType(i)==2) return step(t,i-expandedAt-2,row);
+            if (row==null) {
+                row = new LinearLayout(getContext());
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                CheckBox check = new TaskCheck();
+                check.setGravity(Gravity.CENTER);
+                row.addView(check,dp(40),dp(48));
+                row.addView(label("",12,WHITE),dp(40),dp(48));
+                LinearLayout lines=new LinearLayout(getContext());
+                lines.setOrientation(VERTICAL);
+                lines.setPadding(dp(4),dp(6),0,dp(6));
+                row.addView(lines,new LayoutParams(0,-2,1));
+                TextView text = label("",16,WHITE);
+                text.setMinHeight(0);
+                text.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                text.setMaxLines(3);
+                text.setEllipsize(TextUtils.TruncateAt.END);
+                lines.addView(text);
+                TextView summary=label("",10,muted);
+                summary.setMinHeight(0);
+                summary.setGravity(Gravity.START);
+                lines.addView(summary);
+                row.addView(label("",17,ink),dp(40),dp(48));
+            }
+            if (pixel && row.getBackground()==null) {
+                row.setBackground(new Nika.Frame(row,true,0xbffff0c6,Nika.BRASS));
+                row.setPadding(0,0,0,0);
+            } else if (!pixel && row.getBackground()!=null) {
+                row.setBackground(null);
+                row.setPadding(0,0,0,0);
+            }
+            CheckBox check = (CheckBox)row.getChildAt(0);
+            check.invalidate();
+            check.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+            check.setChecked(t.done);
+            check.setContentDescription(t.title);
+            check.setOnClickListener(v->db.edit().putString(t.id,t.toggle().encode()).apply());
+            TextView rank=(TextView)row.getChildAt(1);
+            badge(rank,t.priority);
+            rank.setOnClickListener(v->priorityMenu(t));
+            LinearLayout lines=(LinearLayout)row.getChildAt(2);
+            TextView title = (TextView)lines.getChildAt(0);
+            title.setText(t.title);
+            title.setTypeface(nika && !t.done ? strong : body);
+            title.setTextSize(nika ? 14 : 16);
+            title.setTextColor(t.done ? muted : ink);
+            title.setPaintFlags(t.done ? title.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG
+                    : title.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+            lines.setOnClickListener(v->edit(t));
+            TextView mark = (TextView)lines.getChildAt(1);
+            mark.setTypeface(body);
+            mark.setTextColor(muted);
+            String summary=t.steps.isEmpty() ? "" : t.completedSteps()+"/"+t.steps.size()+" subtask"+(t.steps.size()==1?"":"s");
+            if(!todayOnly && currentDay.equals(t.day)) summary+=summary.isEmpty() ? "Today" : " · Today";
+            mark.setText(summary);
+            mark.setVisibility(summary.isEmpty() ? GONE : VISIBLE);
+            TextView arrow=(TextView)row.getChildAt(3);
+            arrow.setTextColor(ink);
+            arrow.setText(i==expandedAt ? "▴" : "▾");
+            arrow.setContentDescription((i==expandedAt ? "Collapse " : "Subtasks and ordering for ")+t.title);
+            arrow.setOnClickListener(v->{
+                expanded=t.id.equals(expanded) ? null : t.id;
+                refresh();
+                if(expanded!=null) reveal(t.id);
+            });
+            return row;
+        }
+    }
+
+    boolean editing() { return editor!=null; }
+    boolean isTodayOnly() { return todayOnly; }
+    void setTodayOnly(boolean enabled) {
+        todayOnly=enabled;
+        if (isAttachedToWindow()) refresh();
+    }
+
+    private void edit(Task task) { edit(task,-1); }
+
+    private void edit(Task task,int index) {
+        if (editing()) return;
+        boolean child=index>=0;
+        Task.Step step=child && index<task.steps.size() ? task.steps.get(index) : null;
+        boolean existing=child ? step!=null : task!=null;
+        Context c = getContext();
+        editor = new LinearLayout(c);
+        editor.setOrientation(VERTICAL);
+        for (int i=0;i<getChildCount();i++) getChildAt(i).setVisibility(GONE);
+        addView(editor);
+        input = new EditText(c);
+        input.setHint(child ? "Subtask" : "What needs doing?");
+        input.setHintTextColor(muted);
+        input.setTextColor(ink);
+        if(nika) {
+            input.setTypeface(body);
+            input.setTextSize(15);
+            input.setBackground(new Nika.Frame(this,pixel,Nika.CARD,Nika.BRASS));
+            input.setPadding(dp(8),0,dp(8),0);
+        }
+        input.setSingleLine();
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        // Desktop tasks may already exceed the old 500-character mobile entry limit.
+        int limit=existing ? Math.max(500,(child ? step.text : task.title).length()) : 500;
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+        if (existing) {
+            input.setText(child ? step.text : task.title);
+            input.setSelection(input.length());
+        }
+        editor.addView(input,new LayoutParams(-1,dp(56)));
+        CheckBox plan = new CheckBox(c);
+        plan.setText("Today");
+        plan.setTypeface(body);
+        plan.setTextColor(ink);
+        plan.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        plan.setChecked(task==null ? todayOnly : task.day.equals(Task.today()));
+        if(child) {
+            TextView parent=label(task.title,12,muted);
+            parent.setSingleLine();
+            parent.setEllipsize(TextUtils.TruncateAt.END);
+            editor.addView(parent,new LayoutParams(-1,dp(48)));
+        } else editor.addView(plan,new LayoutParams(-1,dp(48)));
+        LinearLayout actions = new LinearLayout(c);
+        editor.addView(actions);
+        if (existing) {
+            button(actions,"Delete",nika ? 0xff932d21 : PINK,v->{
+                TextView remove = (TextView)v;
+                remove.setText("Confirm");
+                if(!child && !task.steps.isEmpty()) {
+                    plan.setText("Delete with subtasks?");
+                    plan.setEnabled(false);
+                }
+                remove.setOnClickListener(ok->{
+                    if(!unchanged(task)) return;
+                    if(child) store(task.changeStep(index,null));
+                    else deleteTask(task.id);
+                    endEdit();
+                });
+            });
+        }
+        button(actions,"Cancel",muted,v->endEdit());
+        TextView save = button(actions,"Save",accent,v->{
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) { input.setError("Enter a task"); return; }
+            if(task!=null && !unchanged(task)) return;
+            String date=plan.isChecked()?Task.today():"";
+            Task updated=child ? task.changeStep(index,new Task.Step(value,existing && step.done))
+                    : task==null ? new Task(System.currentTimeMillis()+"-"+UUID.randomUUID(),value,date,false)
+                    : task.edit(value,date);
+            store(updated);
+            if (!child && !plan.isChecked()) todayOnly=false;
+            endEdit();
+            if(child && expandedAt>=0) list.setSelection(expandedAt+2+index);
+            else reveal(updated.id);
+        });
+        if(nika) {
+            for(int i=0;i<actions.getChildCount();i++) {
+                TextView action=(TextView)actions.getChildAt(i);
+                action.setTypeface(body);
+                action.setTextSize(12);
+                action.setBackground(new InsetDrawable(new Nika.Frame(this,pixel,
+                        action==save ? Nika.NAVY : Nika.CARD,Nika.BRASS),dp(2),dp(5),dp(2),dp(5)));
+            }
+            save.setTextColor(Nika.IVORY);
+        }
+        input.setOnEditorActionListener((v,action,event)->{
+            if (action!=EditorInfo.IME_ACTION_DONE) return false;
+            return save.performClick();
+        });
+        if (host!=null) {
+            overlayEditing=true;
+            host.keyboard(true);
+        }
+        input.requestFocus();
+        if (hasWindowFocus()) showKeyboard();
+    }
+    // The full app and overlay can both edit the same record.
+    private boolean unchanged(Task task) {
+        if(task.encode().equals(db.getString(task.id,null))) return true;
+        input.setError("Task changed. Cancel and reopen it.");
+        return false;
+    }
+    // The overlay only receives window focus after WindowManager applies its new flags.
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && editing()) showKeyboard();
+    }
+    private void showKeyboard() {
+        input.post(()->{
+            if (editing() && input.hasWindowFocus()) ime().showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+    private InputMethodManager ime() {return getContext().getSystemService(InputMethodManager.class);}
+    void endEdit() {
+        ime().hideSoftInputFromWindow(getWindowToken(),0);
+        removeView(editor);
+        editor=null;
+        if(!profiles.active().equals(profile)) bindProfile();
+        input=null;
+        applyTheme();
+        for (int i=0;i<getChildCount();i++) getChildAt(i).setVisibility(VISIBLE);
+        if (host!=null) {
+            overlayEditing=false;
+            host.keyboard(false);
+        }
+        refresh();
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (editing() && event.getKeyCode()==KeyEvent.KEYCODE_BACK) {
+            if (event.getAction()==KeyEvent.ACTION_UP) endEdit();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+}

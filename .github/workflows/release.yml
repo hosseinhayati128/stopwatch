@@ -1,13 +1,14 @@
-name: Build and Release
+name: Release Windows desktop
 
 on:
   push:
     tags:
+      - 'windows-v*'
       - 'v*'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release tag, for example v1.1.0'
+        description: 'windows-vX.Y.Z for Windows, or vX.Y.Z for Windows and Linux'
         required: true
         type: string
 
@@ -22,8 +23,18 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      - name: Validate desktop tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^(?:windows-)?v([0-9]+\.[0-9]+\.[0-9]+)$') {
+            throw 'Expected windows-vX.Y.Z or vX.Y.Z'
+          }
+          "APP_VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -40,37 +51,36 @@ jobs:
       - name: Publish Windows x64 standard
         shell: pwsh
         run: |
-          $version = $env:RELEASE_TAG.TrimStart('v')
-          dotnet publish StopwatchOverlay/StopwatchOverlay.csproj `
+          dotnet publish StopwatchOverlay.Desktop/StopwatchOverlay.Desktop.csproj `
             -c Release `
             -r win-x64 `
             --self-contained false `
             -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=None `
             -p:DebugSymbols=false `
-            -p:Version=$version `
+            -p:Version=$env:APP_VERSION `
             -o publish-standard
 
       # Self-contained folder. Keep every extracted file beside the launcher.
       - name: Publish Windows x64 portable
         shell: pwsh
         run: |
-          $version = $env:RELEASE_TAG.TrimStart('v')
-          dotnet publish StopwatchOverlay/StopwatchOverlay.csproj `
+          dotnet publish StopwatchOverlay.Desktop/StopwatchOverlay.Desktop.csproj `
             -c Release `
             -r win-x64 `
             --self-contained true `
             -p:PublishSingleFile=false `
             -p:DebugType=None `
             -p:DebugSymbols=false `
-            -p:Version=$version `
+            -p:Version=$env:APP_VERSION `
             -o publish-portable
 
       # Linux x64 Self-contained (Avalonia UI Desktop)
       - name: Publish Linux x64
+        if: startsWith(env.RELEASE_TAG, 'v')
         shell: pwsh
         run: |
-          $version = $env:RELEASE_TAG.TrimStart('v')
           dotnet publish StopwatchOverlay.Desktop/StopwatchOverlay.Desktop.csproj `
             -c Release `
             -r linux-x64 `
@@ -79,8 +89,9 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=None `
             -p:DebugSymbols=false `
-            -p:Version=$version `
+            -p:Version=$env:APP_VERSION `
             -o publish-linux
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
           Copy-Item packaging/linux/stopwatch-overlay.desktop publish-linux/ -Force
           Copy-Item packaging/linux/install.sh publish-linux/ -Force
@@ -93,15 +104,23 @@ jobs:
         run: |
           $standard = "StopwatchOverlay-$env:RELEASE_TAG-windows-x64.zip"
           $portable = "StopwatchOverlay-$env:RELEASE_TAG-windows-x64-portable.zip"
-          $linux = "StopwatchOverlay-$env:RELEASE_TAG-linux-x64.tar.gz"
-
+          foreach ($dir in 'publish-standard', 'publish-portable') {
+            if (!(Test-Path "$dir/StopwatchOverlay.Desktop.exe")) { throw "Missing desktop executable in $dir" }
+          }
           Compress-Archive -Path publish-standard/* -DestinationPath $standard
           Compress-Archive -Path publish-portable/* -DestinationPath $portable
-          tar -czf $linux -C publish-linux .
-
-          Get-FileHash $standard, $portable, $linux -Algorithm SHA256 |
+          $files = @($standard, $portable)
+          if ($env:RELEASE_TAG.StartsWith('v')) {
+            $linux = "StopwatchOverlay-$env:RELEASE_TAG-linux-x64.tar.gz"
+            tar -czf $linux -C publish-linux .
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $files += $linux
+          }
+          Get-FileHash $files -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower()) *$(Split-Path $_.Path -Leaf)" } |
             Set-Content SHA256SUMS.txt
+          "files<<EOF", $files, 'SHA256SUMS.txt', 'EOF' >> $env:GITHUB_OUTPUT
+        id: package
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -114,19 +133,13 @@ jobs:
             ## Windows downloads
 
             - **Portable (Windows x64)** — `StopwatchOverlay-${{ env.RELEASE_TAG }}-windows-x64-portable.zip`
-              Extract the complete ZIP and run `StopwatchOverlay.exe`. No .NET installation is required; keep the extracted folder together.
+              Extract the complete ZIP and run `StopwatchOverlay.Desktop.exe`. Keep the extracted folder together.
             - **Standard (Windows x64)** — `StopwatchOverlay-${{ env.RELEASE_TAG }}-windows-x64.zip`
               Smaller download. Requires the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0/runtime).
 
-            ## Linux downloads
-
-            - **Self-Contained (Linux x64)** — `StopwatchOverlay-${{ env.RELEASE_TAG }}-linux-x64.tar.gz`
-              Cross-platform Avalonia UI build. Extract the archive and run `./install.sh` for system integration (`/usr/local/bin/stopwatch-overlay` and desktop application menu), or execute `./stopwatch-overlay` directly.
-          files: |
-            StopwatchOverlay-${{ env.RELEASE_TAG }}-windows-x64.zip
-            StopwatchOverlay-${{ env.RELEASE_TAG }}-windows-x64-portable.zip
-            StopwatchOverlay-${{ env.RELEASE_TAG }}-linux-x64.tar.gz
-            SHA256SUMS.txt
+            ${{ startsWith(env.RELEASE_TAG, 'v') && 'Linux x64 users can extract the tar.gz and run ./install.sh or ./stopwatch-overlay.' || '' }}
+          files: ${{ steps.package.outputs.files }}
+          make_latest: 'true'
           fail_on_unmatched_files: true
           draft: false
           prerelease: false

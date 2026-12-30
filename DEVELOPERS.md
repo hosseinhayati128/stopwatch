@@ -122,21 +122,41 @@ The application registers a single global leader hotkey (default: **Win+F2**). P
 
 Command mode commands affect only the active timer and never broadcast to every running timer. Win+F2 → T selects the active timer in either view. An overlay click changes the logical active timer in separate view; click-through mode intentionally disables overlay mouse selection, dragging, and hover actions, while command mode remains available. In addition to command mode, dedicated direct global hotkeys are registered: **Win+Shift+F2** to open or restore and focus the stopwatch controller, and **Win+Shift+F7** to show the active overlay without toggling it off. The leader shortcut, open controller shortcut, and show overlay shortcut can all be configured or unbound in the shortcut editor.
 
-## CI/CD
+## Independent releases
 
-The GitHub Actions workflow (`.github/workflows/release.yml`) automatically:
+Push one tag at a time from the reviewed commit on `main`. A regular push
+doesn't publish a release. The versions can advance independently.
 
-1. Triggers on version tag pushes (`v*`)
-2. Builds a framework-dependent single-file executable
-3. Packages it into a ZIP file
-4. Creates a GitHub Release with the ZIP attached
+| Tag pattern | Published files | Workflow |
+|---|---|---|
+| `android-vX.Y.Z` | Signed Pocket Tasks APK and SHA-256 checksum | [Android](.github/workflows/release-android.yml) |
+| `windows-vX.Y.Z` | Standard and portable Windows x64 ZIPs and checksums | [Windows](.github/workflows/release.yml) |
+| `vX.Y.Z` (legacy) | Both Windows ZIPs plus the Linux x64 archive and checksums | [Desktop](.github/workflows/release.yml) |
 
-To create a release:
+For example, to publish Android 0.6.0 after testing that version, run
+`git tag android-v0.6.0` and `git push origin android-v0.6.0`.
+For Windows 1.6.3, use `git tag windows-v1.6.3` and
+`git push origin windows-v1.6.3`. These are examples. Check existing tags
+before choosing a version. Android leaves the desktop `releases/latest`
+download link unchanged.
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+### Android signing
+
+Before each Android release, increment `android:versionCode` and set
+`android:versionName` in [the manifest](StopwatchOverlay.Android/AndroidManifest.xml)
+to the three-part version in the tag. A manual run on the main branch
+builds and tests with a temporary debug key.
+
+The release job needs two GitHub Actions secrets. `POCKET_KEYSTORE_BASE64`
+contains the Base64-encoded PKCS#12 keystore with alias `pocket-release`.
+`POCKET_KEYSTORE_PASSWORD` unlocks the keystore and key. Keep an encrypted
+backup outside Git. Existing installations require the same signing key
+for updates. Never commit a keystore or put a password in a workflow.
+
+For local release builds set `POCKET_KEYSTORE` to the keystore path and
+provide `POCKET_KEYSTORE_PASSWORD` via the process environment. Run
+`./StopwatchOverlay.Android/build.ps1 -Release`. The output is
+`StopwatchOverlay.Android/out/PocketTasks-release.apk`.
 
 ## Contributing
 

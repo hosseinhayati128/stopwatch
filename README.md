@@ -2,7 +2,7 @@
 
 A transparent, always-on-top timer overlay and lightweight project time tracker for Windows — useful for focused work, video recordings, live streams, and presentations.
 
-[![Download](https://img.shields.io/github/v/release/hosseinhayati128/stopwatch?label=Download&style=for-the-badge)](https://github.com/hosseinhayati128/stopwatch/releases/latest)
+[![Windows download](https://img.shields.io/badge/Download-Windows-blue?style=for-the-badge)](https://github.com/hosseinhayati128/stopwatch/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 **🌐 [Project Website](https://clemensv.github.io/stopwatch/)**
@@ -154,12 +154,18 @@ These are compact renders of the real WPF interface with synthetic data. To rege
 
 ## Download & Install
 
+**Android** · [Pocket Tasks](StopwatchOverlay.Android/README.md) is a lightweight
+floating to-do list for Android 6 and later. [Android releases](https://github.com/hosseinhayati128/stopwatch/releases?q=android-v)
+have their own versions and APKs. Lists currently stay on the device.
+
+### Windows
+
 1. **Download** the latest Windows ZIP from the **[Releases page](https://github.com/hosseinhayati128/stopwatch/releases/latest)**
 2. **Extract** the ZIP to any folder, for example:
    ```
    C:\Tools\StopwatchOverlay\
    ```
-3. **Run** `StopwatchOverlay.exe` — no installer needed
+3. **Run** `StopwatchOverlay.Desktop.exe` (`StopwatchOverlay.exe` in older ZIPs).
 
 > **Tip:** Pin it to your taskbar or create a desktop shortcut for quick access.
 
@@ -178,7 +184,7 @@ self-contained release includes the runtime and does not require a separate inst
 
 ## How to Use
 
-1. Launch **StopwatchOverlay.exe** — choose a project for the first timer or leave it unnamed
+1. Launch **StopwatchOverlay.Desktop.exe** and choose a project for the first timer or leave it unnamed.
 2. Click **▶ Start** (or press **Win+F2 → Space**) to start the timer
 3. The overlay is shown automatically; press **Win+F2 → O** whenever you want to hide or show the active timer
 4. Choose your target **screen** and **position** from the dropdowns

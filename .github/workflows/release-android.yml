@@ -1,0 +1,78 @@
+name: Pocket Tasks Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['android-v*']
+    paths:
+      - 'StopwatchOverlay.Android/**'
+      - '.github/workflows/release-android.yml'
+      - 'StopwatchOverlay.Desktop/Assets/Fonts/Nika/**'
+      - 'StopwatchOverlay.Desktop/Assets/Todo/**'
+      - 'StopwatchOverlay.Desktop/Assets/Pirate/icons.png'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        shell: pwsh
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" 'platforms;android-36' 'build-tools;35.0.0'
+
+      - name: Build and test without release credentials
+        if: github.ref_type != 'tag'
+        shell: pwsh
+        run: ./StopwatchOverlay.Android/build.ps1
+
+      - name: Check release tag against the manifest
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $manifest = [xml](Get-Content StopwatchOverlay.Android/AndroidManifest.xml -Raw)
+          $version = $manifest.manifest.GetAttribute('versionName','http://schemas.android.com/apk/res/android')
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $env:GITHUB_REF_NAME -cne "android-v$version") {
+            throw "Expected tag android-v$version"
+          }
+
+      - name: Build, test and sign the release APK
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          POCKET_KEYSTORE_BASE64: ${{ secrets.POCKET_KEYSTORE_BASE64 }}
+          POCKET_KEYSTORE_PASSWORD: ${{ secrets.POCKET_KEYSTORE_PASSWORD }}
+        run: |
+          if (!$env:POCKET_KEYSTORE_BASE64) { throw 'Missing Pocket Tasks release keystore' }
+          $env:POCKET_KEYSTORE = Join-Path $env:RUNNER_TEMP 'pocket-release.p12'
+          try {
+            [IO.File]::WriteAllBytes($env:POCKET_KEYSTORE, [Convert]::FromBase64String($env:POCKET_KEYSTORE_BASE64))
+            ./StopwatchOverlay.Android/build.ps1 -Release
+          } finally {
+            Remove-Item -LiteralPath $env:POCKET_KEYSTORE -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Publish only the Android APK and checksum
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $apk = "PocketTasks-$env:GITHUB_REF_NAME.apk"
+          Copy-Item StopwatchOverlay.Android/out/PocketTasks-release.apk $apk
+          "$((Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()) *$apk" | Set-Content SHA256SUMS.txt
+          gh release create $env:GITHUB_REF_NAME $apk SHA256SUMS.txt --verify-tag --latest=false `
+            --title "Pocket Tasks $env:GITHUB_REF_NAME" --notes "Android 6 or later. Back up your lists before switching from a debug build."

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.stopwatch.pocket.checks">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36" />
+    <application android:allowBackup="false" android:label="Pocket profile checks" />
+    <instrumentation android:name="app.stopwatch.pocket.ProfileInstrument" android:targetPackage="app.stopwatch.pocket.checks"/>
+</manifest>
