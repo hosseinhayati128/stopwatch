@@ -15,6 +15,11 @@ using Xunit;
 
 namespace StopwatchOverlay.Tests;
 
+// CrashLogger rejects concurrent writes, including recoverable errors logged by other test classes.
+[CollectionDefinition("Settings and crash logging", DisableParallelization = true)]
+public sealed class SettingsAndCrashLoggingCollection;
+
+[Collection("Settings and crash logging")]
 public sealed class AppSettingsStoreTests
 {
     [Fact]

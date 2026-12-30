@@ -610,14 +610,15 @@ namespace StopwatchOverlay.Tests
                 FileAccess.ReadWrite,
                 FileShare.None);
             using var loadStarted = new ManualResetEventSlim();
-            Task<bool> loadTask = Task.Run(() =>
+            Task<bool> loadTask = Task.Factory.StartNew(() =>
             {
                 loadStarted.Set();
                 return store.TryLoad(restored, RestoredUtc, RestoredLocal);
-            });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
             Assert.True(loadStarted.Wait(TimeSpan.FromSeconds(5)));
-            await Task.Delay(TimeSpan.FromMilliseconds(40));
+            // Release on this thread. A queued continuation can miss the entire retry window on busy runners.
+            Thread.Sleep(40);
             Assert.False(loadTask.IsCompleted);
             locked.Dispose();
 
