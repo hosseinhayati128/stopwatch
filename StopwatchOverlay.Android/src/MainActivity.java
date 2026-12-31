@@ -9,7 +9,7 @@ import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private TaskPanel panel;
     private Profiles profiles;
     private Button profileButton;
@@ -104,6 +104,9 @@ public final class MainActivity extends Activity {
         center.addView(root,new FrameLayout.LayoutParams(panel.dp(560),-1,Gravity.CENTER));
         setContentView(center);
     }
+    @Override public void onSharedPreferenceChanged(SharedPreferences prefs,String key) {
+        if("active".equals(key)) updateProfile();
+    }
     private void updateProfile() {
         profileButton.setText("Profile: "+profiles.name(profiles.active())+"  ▾");
     }
@@ -180,10 +183,13 @@ public final class MainActivity extends Activity {
     }
     @Override public void onStart() {
         super.onStart();
+        profiles.index.registerOnSharedPreferenceChangeListener(this);
+        updateProfile();
         if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).screen(true);
     }
     @Override public void onStop() {
         if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).screen(false);
+        profiles.index.unregisterOnSharedPreferenceChangeListener(this);
         super.onStop();
     }
     @Override public void onResume() {
@@ -213,6 +219,6 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (panel.editing()) panel.endEdit();
-        else super.onBackPressed();
+        else if(!panel.closePicker()) super.onBackPressed();
     }
 }

@@ -145,15 +145,16 @@ public final class FloatingService extends Service implements SharedPreferences.
         position();
     }
 
-    void resizable(View grip) {
-        grip.setContentDescription("Drag to resize, tap to reset size");
-        grip.setOnClickListener(v->resetSize());
-        grip.setOnTouchListener(new View.OnTouchListener() {
-            final int slop=ViewConfiguration.get(FloatingService.this).getScaledTouchSlop();
+    void resizable(View button) {
+        button.setOnTouchListener(new View.OnTouchListener() {
+            final int slop=ViewConfiguration.get(button.getContext()).getScaledTouchSlop();
             float startX,startY;
             int width,height,oldWidth,oldHeight,oldX,oldY;
-            boolean moved;
+            boolean moved,corner;
             @Override public boolean onTouch(View v,MotionEvent ev) {
+                if(ev.getActionMasked()==MotionEvent.ACTION_DOWN)
+                    corner=ev.getX()>=v.getWidth()-dp(48) && ev.getY()>=v.getHeight()-dp(48);
+                if(!corner) return false;
                 float dx=ev.getRawX()-startX,dy=ev.getRawY()-startY;
                 switch(ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -181,8 +182,10 @@ public final class FloatingService extends Service implements SharedPreferences.
                         break;
                     case MotionEvent.ACTION_UP:
                         v.setPressed(false);
-                        if(!moved) v.performClick();
-                        else getSharedPreferences("position",0).edit()
+                        if(!moved) {
+                            if(ev.getEventTime()-ev.getDownTime()>=ViewConfiguration.getLongPressTimeout()) resetSize();
+                            else v.performClick();
+                        } else getSharedPreferences("position",0).edit()
                             .putInt("widthDp",customWidth).putInt("heightDp",customHeight)
                             .putInt("x",x).putInt("y",y).apply();
                         break;
@@ -201,7 +204,7 @@ public final class FloatingService extends Service implements SharedPreferences.
     void draggable(View view, Runnable tap) {
         view.setOnClickListener(v->tap.run());
         view.setOnTouchListener(new View.OnTouchListener() {
-            final int slop=ViewConfiguration.get(FloatingService.this).getScaledTouchSlop();
+            final int slop=ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
             float startX,startY;
             int baseX,baseY;
             boolean moved;

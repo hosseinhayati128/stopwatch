@@ -5,10 +5,16 @@ No network access, third-party runtime, desktop sync, boot receiver, or periodic
 The Android service runs only while the floating bubble or panel is open.
 Tasks stay on this device. Uninstalling or clearing storage removes them.
 
+In the floating list, tap a clipped task or subtask to expand the text
+inside its row. Scroll the list to read it, tap again to collapse, or
+long-press to edit. Short titles open the editor directly. In the main app,
+clipped titles open a scrollable reader with Edit and Close controls.
+
 ## Resize the floating list
 
-Drag the diagonal grip beside Add todo to change width and height. Tap the
-grip to restore the current Compact or standard preset. If the list is at
+Drag the bottom-right corner of Add todo to change width and height.
+Tap anywhere on the button to add a task. Press and hold the corner, then
+release to restore the Compact or standard preset. If the list is at
 the edge, drag its title away from the edge first to make room. The size
 is shared across profiles and saved locally when the drag ends.
 
@@ -17,7 +23,8 @@ is shared across profiles and saved locally when the drag ends.
 Open **Profile** on the main screen. Existing tasks belong to **Personal**.
 Choose **New** for a separate list or **Rename** to keep the current ID and
 change its label. Each list has independent tasks, manual order, sorting and
-completed visibility. The floating window follows the active profile. Themes,
+completed visibility. Tap the floating profile name to switch lists.
+Drag the header to move the window and use the minimize button to fold it. Themes,
 size and transparency are shared. Finish edits before changing profiles.
 Only empty, non-original local profiles can be removed.
 
@@ -130,7 +137,7 @@ switching from a test installation to a release APK. Uninstalling erases the lis
    Select Pocket Tasks in Android settings, allow display over other apps, then go
    back. Notifications provide a shortcut to stop floating.
 4. Drag the checkmark over another app. Tap to open, drag the heading to move,
-   and tap the heading or minus to minimize. Test typing, cancel, save, rotation,
+   and tap the profile name to switch lists or minus to minimize. Test typing, cancel, save, rotation,
    and switching apps. Verify taps outside the panel reach the other app.
 5. Tap a title and choose Delete, then Confirm. Tap × to stop floating.
    Check the foreground service has stopped. Repeat on Android 6 for legacy windows.

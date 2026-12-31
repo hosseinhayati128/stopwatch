@@ -13,7 +13,7 @@ import android.widget.*;
 import java.util.*;
 
 final class TaskPanel extends LinearLayout implements SharedPreferences.OnSharedPreferenceChangeListener {
-    static boolean overlayEditing;
+    static boolean overlayEditing, mainEditing;
     static final int PAPER=0xff15242f, SOFT=0xff243845, MINT=0xff79e6bf,
             WHITE=0xfff3f8fa, GREY=0xffafc3cf, PINK=0xffffaba4;
     private final Profiles profiles;
@@ -24,7 +24,8 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private final FrameLayout content;
     private ScrollView picker;
     private boolean manual;
-    private String expanded;
+    private String expanded, reading;
+    private int readingStep;
     private int expandedAt=-1;
     private static final int[] RANKS={0xffcc3c36,0xffab4a28,0xff9c661d,0xff806824,0xff52704d,
             0xff226b83,0xff345e9b,0xff60578e,0xff815370,0xff435655};
@@ -34,7 +35,6 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private int theme=-1, ink, muted, accent;
     private Nika.Frame paper;
     private final LinearLayout toolbar, tabs;
-    private final View footer;
     private final ListView list;
     private final Rows adapter = new Rows();
     private List<Task> tasks = Collections.emptyList();
@@ -105,8 +105,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         toolbar.addView(heading,new LayoutParams(0,-2,3));
         if (host != null) {
-            host.draggable(heading, host::collapse);
-            heading.setContentDescription("Drag to move, tap to minimize");
+            host.draggable(heading, this::profileMenu);
             button(toolbar,"−",WHITE,v->host.collapse()).setContentDescription("Minimize");
             button(toolbar,"×",WHITE,v->host.stopSelf()).setContentDescription("Close overlay");
         }
@@ -130,26 +129,8 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         content.addView(list);
         add = label("＋  Add task",16,PAPER);
         add.setOnClickListener(v->{if(picker!=null) dismissPicker(); else edit(null);});
-        if(host==null) footer=add;
-        else {
-            LinearLayout row=new LinearLayout(c);
-            row.addView(add,new LayoutParams(0,-2,1));
-            View grip=new View(c) {
-                final Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(Canvas canvas) {
-                    stroke.setColor(nika ? Nika.NAVY : MINT);
-                    stroke.setStrokeWidth(dp(isPressed() ? 3 : 2));
-                    stroke.setStrokeCap(pixel ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
-                    int right=getWidth()-dp(9), bottom=getHeight()-dp(10);
-                    for(int size=6;size<=24;size+=6)
-                        canvas.drawLine(right-dp(size),bottom,right,bottom-dp(size),stroke);
-                }
-            };
-            host.resizable(grip);
-            row.addView(grip,new LayoutParams(dp(48),dp(48)));
-            footer=row;
-        }
-        addView(footer);
+        if(host!=null) host.resizable(add);
+        addView(add,new LayoutParams(-1,-2));
         applyTheme();
     }
 
@@ -230,6 +211,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             appearance.unregisterOnSharedPreferenceChangeListener(this);
         }
         if(picker!=null) dismissPicker();
+        reading=null;
         profile=profiles.active();
         db=profiles.records(profile);
         appearance=profiles.options(profile);
@@ -245,7 +227,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         bindProfile();
     }
     @Override protected void onDetachedFromWindow() {
-        if(host!=null) overlayEditing=false;
+        if(host!=null) overlayEditing=false; else mainEditing=false;
         profiles.index.unregisterOnSharedPreferenceChangeListener(this);
         db.unregisterOnSharedPreferenceChangeListener(this);
         appearance.unregisterOnSharedPreferenceChangeListener(this);
@@ -280,16 +262,17 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             if(t.id.equals(expanded)) expandedAt=i;
         }
         if(expandedAt<0) expanded=null;
-        boolean named=host!=null && profiles.index.getAll().size()>3;
+        boolean named=host!=null;
         if(nika) {
-            String prefix=named ? profiles.name(profile) : "Todos";
+            String prefix=named ? profiles.name(profile)+" ▾" : "Todos";
             heading.setTypeface(named ? strong : display);
-            heading.setTextSize(named ? 13 : host==null ? 26 : 19);
+            heading.setTextSize(named ? 13 : 26);
             SpannableString title=new SpannableString(prefix+"  "+left+"\u00a0open");
             title.setSpan(new Nika.CountSpan(body,getResources().getDisplayMetrics().scaledDensity*
                     (host==null ? 13 : 10)),prefix.length()+2,title.length(),0);
             heading.setText(title);
-        } else heading.setText((named ? profiles.name(profile) : host==null ? "Tasks" : "⠿  Tasks") + " · " + left);
+        } else heading.setText((named ? profiles.name(profile)+" ▾" : "Tasks") + " · " + left);
+        if(named) heading.setContentDescription(heading.getText()+". Tap to switch profiles, drag to move");
         for (TextView tab : new TextView[]{all,today}) {
             boolean active = (tab==today)==todayOnly;
             tab.setBackground(!nika && active ? shape(SOFT,dp(14)) : null);
@@ -309,7 +292,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         add.setText("Cancel");
         add.setTypeface(strong);
         picker=new ScrollView(getContext());
-        addView(picker,indexOfChild(footer),new LayoutParams(-1,0,1));
+        addView(picker,indexOfChild(add),new LayoutParams(-1,0,1));
         LinearLayout menu=new LinearLayout(getContext());
         menu.setOrientation(VERTICAL);
         picker.addView(menu);
@@ -326,6 +309,68 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         content.setVisibility(VISIBLE);
         add.setText(nika ? "+ Add todo" : "＋  Add task");
         add.setTypeface(display);
+    }
+
+    boolean closePicker() {
+        if(picker==null) return false;
+        dismissPicker();
+        return true;
+    }
+
+    void openText(TextView title,Task task,int index) {
+        boolean open=task.id.equals(reading) && readingStep==index;
+        Layout layout=title.getLayout();
+        int last=layout==null ? -1 : layout.getLineCount()-1;
+        String full=index<0 ? task.title : task.steps.get(index).text;
+        if(!open && last>=0 && layout.getEllipsisCount(last)==0 && layout.getLineEnd(last)>=full.length()
+                && layout.getLineBottom(last)<=title.getHeight()-title.getCompoundPaddingTop()-title.getCompoundPaddingBottom()) {
+            edit(task,index);
+            return;
+        }
+        if(host!=null) {
+            int position=list.getPositionForView(title);
+            reading=open ? null : task.id;
+            readingStep=index;
+            adapter.notifyDataSetChanged();
+            if(position>=0) list.setSelectionFromTop(position,0);
+            return;
+        }
+        LinearLayout menu=showPicker(index<0 ? "Edit task" : "Edit subtask");
+        add.setText("Close");
+        TextView action=(TextView)menu.getChildAt(0);
+        action.setTextColor(accent);
+        action.setPaintFlags(action.getPaintFlags()|Paint.UNDERLINE_TEXT_FLAG);
+        action.setOnClickListener(v->{dismissPicker();edit(task,index);});
+        TextView bodyText=label(full,16,ink);
+        bodyText.setTypeface(body);
+        bodyText.setGravity(Gravity.START|Gravity.TOP);
+        bodyText.setTextDirection(TEXT_DIRECTION_FIRST_STRONG);
+        bodyText.setPadding(dp(8),dp(4),dp(8),dp(16));
+        menu.addView(bodyText);
+    }
+
+    private void profileMenu() {
+        if(closePicker()) return;
+        LinearLayout menu=showPicker("Switch profile");
+        for(String id:profiles.ids()) {
+            boolean active=id.equals(profile);
+            TextView item=label(profiles.name(id),15,active ? (nika ? Nika.IVORY : PAPER) : ink);
+            item.setTypeface(active ? strong : body);
+            item.setSelected(active);
+            item.setBackground(new InsetDrawable(nika ?
+                    new Nika.Frame(this,pixel,active ? Nika.NAVY : Nika.CARD,Nika.BRASS)
+                    : shape(active ? MINT : SOFT,dp(8)),dp(2)));
+            item.setOnClickListener(v->{
+                dismissPicker();
+                if(active) return;
+                if(mainEditing) {
+                    Toast.makeText(getContext(),"Finish editing before changing profiles",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if(profiles.name(id)!=null) profiles.select(id);
+            });
+            menu.addView(item);
+        }
     }
 
     private void sortMenu() {
@@ -502,6 +547,14 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             }
             return row;
         }
+        private void bindText(LinearLayout row,View target,TextView title,Task task,int index) {
+            boolean open=task.id.equals(reading) && readingStep==index;
+            title.setMaxLines(open ? Integer.MAX_VALUE : 3);
+            title.setEllipsize(open ? null : TextUtils.TruncateAt.END);
+            row.setGravity(open ? Gravity.TOP : Gravity.CENTER_VERTICAL);
+            target.setOnClickListener(v->openText(title,task,index));
+            if(host!=null) target.setOnLongClickListener(v->{edit(task,index);return true;});
+        }
         private View step(Task parent,int index,LinearLayout row) {
             Task.Step s=parent.steps.get(index);
             if(row==null) {
@@ -511,8 +564,6 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                 row.addView(new TaskCheck(),dp(48),dp(48));
                 TextView text=label("",13,ink);
                 text.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-                text.setMaxLines(3);
-                text.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(text,new LayoutParams(0,-2,1));
             }
             row.setBackgroundColor(pixel ? 0x99fff0c6 : Color.TRANSPARENT);
@@ -527,7 +578,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             text.setTextColor(s.done ? muted : ink);
             text.setPaintFlags(s.done ? text.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG
                     : text.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
-            text.setOnClickListener(v->edit(parent,index));
+            bindText(row,text,text,parent,index);
             return row;
         }
         public View getView(int i, View reuse, ViewGroup parent) {
@@ -549,8 +600,6 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                 TextView text = label("",16,WHITE);
                 text.setMinHeight(0);
                 text.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-                text.setMaxLines(3);
-                text.setEllipsize(TextUtils.TruncateAt.END);
                 lines.addView(text);
                 TextView summary=label("",10,muted);
                 summary.setMinHeight(0);
@@ -582,7 +631,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             title.setTextColor(t.done ? muted : ink);
             title.setPaintFlags(t.done ? title.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG
                     : title.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
-            lines.setOnClickListener(v->edit(t));
+            bindText(row,lines,title,t,-1);
             TextView mark = (TextView)lines.getChildAt(1);
             mark.setTypeface(body);
             mark.setTextColor(muted);
@@ -618,6 +667,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         Task.Step step=child && index<task.steps.size() ? task.steps.get(index) : null;
         boolean existing=child ? step!=null : task!=null;
         Context c = getContext();
+        if(host==null) mainEditing=true;
         editor = new LinearLayout(c);
         editor.setOrientation(VERTICAL);
         for (int i=0;i<getChildCount();i++) getChildAt(i).setVisibility(GONE);
@@ -729,6 +779,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         ime().hideSoftInputFromWindow(getWindowToken(),0);
         removeView(editor);
         editor=null;
+        if(host==null) mainEditing=false;
         if(!profiles.active().equals(profile)) bindProfile();
         input=null;
         applyTheme();
