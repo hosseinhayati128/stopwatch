@@ -54,7 +54,7 @@ public static class TodoOrganizationStore
 
     private sealed class IdentityConflictException(string message) : Exception(message);
 
-    private sealed class Preferences
+    internal sealed class Preferences
     {
         public int Version { get; set; } = 2;
         public string SortMode { get; set; } = "Priority";
@@ -219,7 +219,7 @@ public static class TodoOrganizationStore
         return Path.Combine(ObsidianNotesSync.GetNotesFolder(vaultFolder, notesSubfolder), FileName);
     }
 
-    private static Preferences Read(string path)
+    internal static Preferences Read(string path)
     {
         if (!File.Exists(path)) return new();
         string json = File.ReadAllText(path, Encoding.UTF8);

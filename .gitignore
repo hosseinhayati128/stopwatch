@@ -64,6 +64,8 @@ coverage.cobertura.xml
 /design/one-piece-v2/background-options-2026-10-27/*cleanup-*.json
 
 ## Local credentials and environment overrides
+client_secret*.json
+/.tmp/
 .env
 .env.*
 !.env.example

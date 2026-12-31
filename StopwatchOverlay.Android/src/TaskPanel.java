@@ -34,6 +34,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private int theme=-1, ink, muted, accent;
     private Nika.Frame paper;
     private final LinearLayout toolbar, tabs;
+    private final View footer;
     private final ListView list;
     private final Rows adapter = new Rows();
     private List<Task> tasks = Collections.emptyList();
@@ -129,7 +130,26 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         content.addView(list);
         add = label("＋  Add task",16,PAPER);
         add.setOnClickListener(v->{if(picker!=null) dismissPicker(); else edit(null);});
-        addView(add);
+        if(host==null) footer=add;
+        else {
+            LinearLayout row=new LinearLayout(c);
+            row.addView(add,new LayoutParams(0,-2,1));
+            View grip=new View(c) {
+                final Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    stroke.setColor(nika ? Nika.NAVY : MINT);
+                    stroke.setStrokeWidth(dp(isPressed() ? 3 : 2));
+                    stroke.setStrokeCap(pixel ? Paint.Cap.SQUARE : Paint.Cap.ROUND);
+                    int right=getWidth()-dp(9), bottom=getHeight()-dp(10);
+                    for(int size=6;size<=24;size+=6)
+                        canvas.drawLine(right-dp(size),bottom,right,bottom-dp(size),stroke);
+                }
+            };
+            host.resizable(grip);
+            row.addView(grip,new LayoutParams(dp(48),dp(48)));
+            footer=row;
+        }
+        addView(footer);
         applyTheme();
     }
 
@@ -289,7 +309,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         add.setText("Cancel");
         add.setTypeface(strong);
         picker=new ScrollView(getContext());
-        addView(picker,indexOfChild(add),new LayoutParams(-1,0,1));
+        addView(picker,indexOfChild(footer),new LayoutParams(-1,0,1));
         LinearLayout menu=new LinearLayout(getContext());
         menu.setOrientation(VERTICAL);
         picker.addView(menu);

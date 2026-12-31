@@ -28,7 +28,7 @@ public partial class SettingsWindow
     private void BuildObsidianPage(Grid host)
     {
         // Capture sibling indexes before reparenting so theme round trips restore the original tree.
-        foreach (var control in new Control[] { ObsidianAutoSyncCheck, ObsidianLogUnnamedCheck,
+        foreach (var control in new Control[] { DriveCard, ObsidianAutoSyncCheck, ObsidianLogUnnamedCheck,
             ObsidianFolderTextBox, BrowseObsidianFolderButton, ObsidianFileNameTextBox,
             ObsidianPathPreviewText, ExportNowButton, ExportStatusText })
         {
@@ -76,7 +76,8 @@ public partial class SettingsWindow
         var destination = ObsidianCard("Destination & export", ObsidianField("Target folder", folderRow),
             SettingsLabel("Choose your Obsidian vault, a subfolder, or any Markdown folder.", 12),
             ObsidianField("File name", ObsidianFileNameTextBox), pathBox, ExportNowButton, _obsidianStatusCard);
-        _obsidianCards = new Grid { Children = { preferences, destination } };
+        var left = new StackPanel { Spacing = 14, Children = { DriveCard, preferences } };
+        _obsidianCards = new Grid { Children = { left, destination } };
         var heading = new StackPanel { Spacing = 4, Margin = new(0, 0, 0, 16), Children =
         {
             SettingsLabel("Obsidian / Markdown", 23, SettingsInk), SettingsLabel("Keep your time history in your notes.", 12)

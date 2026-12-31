@@ -5,6 +5,13 @@ No network access, third-party runtime, desktop sync, boot receiver, or periodic
 The Android service runs only while the floating bubble or panel is open.
 Tasks stay on this device. Uninstalling or clearing storage removes them.
 
+## Resize the floating list
+
+Drag the diagonal grip beside Add todo to change width and height. Tap the
+grip to restore the current Compact or standard preset. If the list is at
+the edge, drag its title away from the edge first to make room. The size
+is shared across profiles and saved locally when the drag ends.
+
 ## Local profiles in 0.6
 
 Open **Profile** on the main screen. Existing tasks belong to **Personal**.
@@ -15,7 +22,47 @@ size and transparency are shared. Finish edits before changing profiles.
 Only empty, non-original local profiles can be removed.
 
 These are separate lists on the same device, not separate security identities.
-Google Drive sign-in and live transfer are not active in this APK.
+Google Drive sign-in and live transfer are not active in the standard APK.
+
+## Drive profile preview
+
+The standard APK built by `build.ps1` remains offline. The optional preview
+uses Google Play services only for account authorization. It requests
+`drive.appdata`. Confirm the first sync on each device to enable automatic updates.
+
+1. In Windows Settings → Obsidian / Markdown, sign in with Google. Choose
+   **Create on Drive** for each new list. The Windows OAuth client file belongs
+   in `%LOCALAPPDATA%\PocketTasks\OAuth\windows.json`, outside the repository.
+   Use **Load profiles** to reconnect and **Disconnect** to forget local access.
+2. In the preview, choose the local Android profile first, then tap **Drive**,
+   choose the same Google account, select the corresponding Drive profile and
+   tap **Preview**. On Windows use **Preview sync**. Check the task and removal
+   counts before choosing **Sync now**. If you paired with a manual-only Android
+   build, sync once more to register the account and file for silent updates.
+   A linked folder or local list stays bound to its account and profile ID.
+3. To build on Windows with JDK 17, Android SDK 36 and Gradle 8.14.3, run
+   `./prepare-drive.ps1` from this directory, then
+   `gradle -p drive assembleRelease`. Sign the optimized unsigned APK in
+   `drive/build/outputs/apk/release` with the registered certificate for that
+   installation. The preview adds Internet access.
+
+Edits trigger a sync after two quiet seconds. Each running device also checks
+Drive every five minutes by default. In Windows Settings → Obsidian / Markdown
+or Android ⚙ → Auto-sync, choose 30 seconds, 1, 5 or 15 minutes, or Off.
+Off leaves manual sync available. Android checks the active list while the
+main screen or floating bubble is open. It adds no always-running service.
+If Google requires consent again, open Drive to reconnect. Offline edits
+stay local and retry on the next check.
+
+Each profile uses one private appDataFolder file. Its name is the label.
+Private appProperties contain kind=pocket-profile-v1 and profileId (UUID).
+The first merge keeps tasks with distinct IDs, including identical titles.
+Later merges compare each record with the last shared snapshot. Conflicting
+edits stop the sync. Make both versions match and retry. A stale Drive version
+requires a fresh preview. Windows keeps a local backup before importing edits.
+Only task bodies, completion, priorities, subtasks, Today flags and sorting
+travel to Drive. Desktop-only inline notes and due dates stay on Windows.
+
 
 ## Priorities, sorting and subtasks in 0.5
 

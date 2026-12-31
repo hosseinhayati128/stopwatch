@@ -244,6 +244,9 @@ public static class ObsidianNotesSync
 
     private sealed record TaskBlock(NoteEntry Entry, int CheckboxIndex, int Start, int Length);
 
+    internal static IEnumerable<NoteEntry> ReadTodoFile(string path) =>
+        ReadTaskBlocks(File.ReadAllText(path, new UTF8Encoding(false,true)),NoteType.Todo).Select(block=>block.Entry);
+
     private static IReadOnlyList<TaskBlock> ReadTaskBlocks(string content, NoteType type)
     {
         var result = new List<TaskBlock>();

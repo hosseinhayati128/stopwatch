@@ -786,6 +786,31 @@
                     <!-- Panel 7: Obsidian / Markdown -->
                     <StackPanel x:Name="ObsidianPanel" Spacing="6" IsVisible="False">
                         <TextBlock Text="Obsidian &amp; Markdown" Classes="heading"/>
+                        <Border Classes="settingsCard" x:Name="DriveCard">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Google Drive · Task profiles" Classes="sectionHeader"/>
+                                <TextBlock Text="Choose a private Drive profile and preview changes before syncing tasks." TextWrapping="Wrap"/>
+                                <StackPanel x:Name="DriveControls" Spacing="8">
+                                    <WrapPanel>
+                                        <Button x:Name="DriveLogin" Classes="modern" Content="Sign in with Google" Click="Drive_Click"/>
+                                        <Button x:Name="DriveResume" Classes="modern" Content="Load profiles" Click="Drive_Click" Margin="6,0"/>
+                                        <Button x:Name="DriveForget" Classes="modern" Content="Disconnect" Click="Drive_Click"/>
+                                    </WrapPanel>
+                                    <StackPanel x:Name="DriveActions" IsVisible="False" Spacing="6">
+                                        <Button Classes="modern" x:Name="DriveSyncButton" Content="Preview sync" Click="Drive_Click"/>
+                                        <ComboBox x:Name="DriveProfiles" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" SelectionChanged="DriveSelected"/>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBox x:Name="DriveName" Watermark="New profile name" MaxLength="40"/>
+                                            <Button Grid.Column="1" Classes="modern" Margin="6,0,0,0" x:Name="DriveCreate" Content="Create on Drive" Click="Drive_Click"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Text="Auto-sync after edits and check Drive every" TextWrapping="Wrap"/>
+                                <ComboBox x:Name="DriveInterval" HorizontalAlignment="Stretch"/>
+                                <TextBlock x:Name="DriveAutoStatus" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DriveStatus" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
                         <TextBlock Text="Log completed timer sessions into your Obsidian vault as a structured Markdown table for reporting and AI analysis."
                                    Classes="subheading" Margin="0,0,0,16" TextWrapping="Wrap"/>
                         <Border Classes="settingsCard">

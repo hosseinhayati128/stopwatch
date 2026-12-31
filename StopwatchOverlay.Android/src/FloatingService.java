@@ -17,7 +17,7 @@ public final class FloatingService extends Service implements SharedPreferences.
     private WindowManager.LayoutParams params;
     private FrameLayout frame;
     private TaskPanel panel;
-    private int x, y;
+    private int x, y, customWidth, customHeight;
     private boolean todayOnly;
     private boolean compact, translucent;
     private static final String CHANNEL="floating";
@@ -59,6 +59,8 @@ public final class FloatingService extends Service implements SharedPreferences.
         SharedPreferences appearance=getSharedPreferences("appearance",0);
         readAppearance(appearance);
         SharedPreferences pos=getSharedPreferences("position",0);
+        customWidth=pos.getInt("widthDp",0);
+        customHeight=pos.getInt("heightDp",0);
         x=pos.getInt("x",getResources().getDisplayMetrics().widthPixels-dp(68));
         y=pos.getInt("y",dp(110));
         try {
@@ -75,6 +77,7 @@ public final class FloatingService extends Service implements SharedPreferences.
         if (Build.VERSION.SDK_INT>=33) registerReceiver(dates,filter,RECEIVER_NOT_EXPORTED);
         else registerReceiver(dates,filter);
         running=true;
+        if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).bubbleChanged();
         appearance.registerOnSharedPreferenceChangeListener(this);
         return START_NOT_STICKY;
     }
@@ -86,6 +89,7 @@ public final class FloatingService extends Service implements SharedPreferences.
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
         readAppearance(prefs);
+        if ("compact".equals(key)) resetSize();
         if ("theme".equals(key)) {
             if (panel==null) collapse();
             else panel.applyTheme();
@@ -98,8 +102,8 @@ public final class FloatingService extends Service implements SharedPreferences.
     private void position() {
         DisplayMetrics m=getResources().getDisplayMetrics();
         boolean editing=panel!=null && panel.editing();
-        int width=compact ? 284 : 336;
-        int height=compact ? 324 : 424;
+        int width=customWidth>0 ? customWidth : compact ? PanelSize.MIN_WIDTH : 336;
+        int height=customHeight>0 ? customHeight : compact ? PanelSize.MIN_HEIGHT : 424;
         params.alpha=translucent && !editing ? 0.85f : 1f;
         params.width=Math.min(m.widthPixels,dp(panel==null ? 54 : width));
         params.height=Math.min(m.heightPixels,dp(panel==null ? 54 : editing ? 176 : height));
@@ -135,6 +139,65 @@ public final class FloatingService extends Service implements SharedPreferences.
         frame.addView(bubble);
         keyboard(false);
     }
+    private void resetSize() {
+        customWidth=customHeight=0;
+        getSharedPreferences("position",0).edit().remove("widthDp").remove("heightDp").apply();
+        position();
+    }
+
+    void resizable(View grip) {
+        grip.setContentDescription("Drag to resize, tap to reset size");
+        grip.setOnClickListener(v->resetSize());
+        grip.setOnTouchListener(new View.OnTouchListener() {
+            final int slop=ViewConfiguration.get(FloatingService.this).getScaledTouchSlop();
+            float startX,startY;
+            int width,height,oldWidth,oldHeight,oldX,oldY;
+            boolean moved;
+            @Override public boolean onTouch(View v,MotionEvent ev) {
+                float dx=ev.getRawX()-startX,dy=ev.getRawY()-startY;
+                switch(ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX=ev.getRawX(); startY=ev.getRawY();
+                        width=params.width; height=params.height;
+                        oldWidth=customWidth; oldHeight=customHeight;
+                        oldX=x; oldY=y;
+                        moved=false;
+                        v.setPressed(true);
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        if(!moved && Math.abs(dx)<slop && Math.abs(dy)<slop) break;
+                        if(!moved) {
+                            // Expansion from an edge bubble may have clamped the panel origin.
+                            x=params.x; y=params.y;
+                            moved=true;
+                        }
+                        DisplayMetrics m=getResources().getDisplayMetrics();
+                        int w=PanelSize.resize(width,dx,m.density,PanelSize.MIN_WIDTH,m.widthPixels-x);
+                        int h=PanelSize.resize(height,dy,m.density,PanelSize.MIN_HEIGHT,m.heightPixels-y);
+                        if(w!=customWidth || h!=customHeight) {
+                            customWidth=w; customHeight=h;
+                            position();
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        v.setPressed(false);
+                        if(!moved) v.performClick();
+                        else getSharedPreferences("position",0).edit()
+                            .putInt("widthDp",customWidth).putInt("heightDp",customHeight)
+                            .putInt("x",x).putInt("y",y).apply();
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.setPressed(false);
+                        x=oldX; y=oldY;
+                        customWidth=oldWidth; customHeight=oldHeight;
+                        position();
+                        break;
+                }
+                return true;
+            }
+        });
+    }
+
     void draggable(View view, Runnable tap) {
         view.setOnClickListener(v->tap.run());
         view.setOnTouchListener(new View.OnTouchListener() {
@@ -174,6 +237,7 @@ public final class FloatingService extends Service implements SharedPreferences.
     @Override public void onDestroy() {
         if (running) {
             running=false;
+        if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).bubbleChanged();
             getSharedPreferences("appearance",0).unregisterOnSharedPreferenceChangeListener(this);
             unregisterReceiver(dates);
             wm.removeViewImmediate(frame);

@@ -261,6 +261,7 @@ namespace StopwatchOverlay
         public int BackgroundTimerMaxRemindersBeforeStop { get; set; } = 3;
 
         // Obsidian / Markdown Export
+        public int DriveSyncSeconds { get; set; } = 300;
         public bool ObsidianAutoSyncEnabled { get; set; } = true;
         public string ObsidianVaultFolder { get; set; } = "";
         public string ObsidianExportFileName { get; set; } = "Stopwatch Log.md";

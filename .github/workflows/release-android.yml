@@ -39,6 +39,20 @@ jobs:
         shell: pwsh
         run: ./StopwatchOverlay.Android/build.ps1
 
+      - name: Set up Gradle for the Drive preview
+        if: github.ref_type != 'tag'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build the unsigned Drive preview
+        if: github.ref_type != 'tag'
+        shell: pwsh
+        working-directory: StopwatchOverlay.Android
+        run: |
+          ./prepare-drive.ps1
+          gradle -p drive assembleRelease
+
       - name: Check release tag against the manifest
         if: github.ref_type == 'tag'
         shell: pwsh

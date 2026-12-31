@@ -53,6 +53,7 @@ internal static class SettingsObsidianNativeChecks
                 Desktop("ThemeResources", "ApplyApplication", theme);
                 Call(window, "ReloadFromSettings"); Call(window, "UpdatePreviewSafely");
                 ClockOverlayChecks.Pump(60);
+                if (OperatingSystem.IsWindows()) Require(Find<Button>(window, "DriveLogin").IsEffectivelyVisible, "Theme restoration lost Drive sign-in.");
                 Require(folder.IsEffectivelyVisible && export.IsEffectivelyVisible, "Theme restoration lost the Obsidian editors.");
                 if (theme != AppThemeCatalog.Nika)
                     Require(automatic.Content is string && export.Classes.Contains("modern") && !export.Classes.Contains("editorAction"), "Legacy controls retained the new page's styling.");
@@ -112,6 +113,12 @@ internal static class SettingsObsidianNativeChecks
                 var scroll = Visual<ScrollViewer>(window, "ObsidianScroll");
                 var done = Visual<Button>(window, "SettingsDone");
                 CheckFit();
+                if (OperatingSystem.IsWindows())
+                {
+                    var login = Find<Button>(window, "DriveLogin");
+                    Require(login.IsEffectivelyVisible && login.Bounds.Width > 0 && login.Bounds.Height > 0,
+                        "Google Drive sign-in is missing from the Nika Obsidian page.");
+                }
                 if (percent == 90) Save(window, compact ? "compact-top" : "configured");
                 Find<TextBox>(window, "ObsidianFolderTextBox").Text = @"C:\Notes\My vault\Projects\Learning and development\Time tracking\Daily sessions";
                 ClockOverlayChecks.Pump(35);

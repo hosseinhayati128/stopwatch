@@ -132,6 +132,7 @@ public partial class ControllerWindow : Window
 
         Opened += OnOpened;
         Closing += OnClosing;
+        if(!_previewMode) ConfigureDrive();
 
         RefreshTimerRail();
         UpdateActiveTimerDisplay();
@@ -1357,6 +1358,8 @@ public partial class ControllerWindow : Window
                 () => System.Threading.Volatile.Read(ref _internetHasRunningTimer) != 0);
             if (_internetLastResult != null) _settingsWindow.UpdateInternetConnection(_internetLastResult);
             _settingsWindow.SettingsChanged += OnSettingsChanged;
+            _settingsWindow.DriveConfigurationChanged += ConfigureDrive;
+            ShowDriveStatus();
             _settingsWindow.SettingsInteractionStarted += () => _settingsInteractionActive = _settingsWindow?.IsDesktopPetSizeInteractionActive != true;
             _settingsWindow.SettingsInteractionCompleted += CompleteSettingsInteraction;
             _settingsWindow.ShowOverlayRequested += ToggleActiveTimerOverlay;
@@ -1371,9 +1374,32 @@ public partial class ControllerWindow : Window
         }
     }
 
+    private PocketAuto? _driveAuto;
+    private void ShowDriveStatus() => _settingsWindow?.ShowDriveStatus(_driveAuto?.Status ??
+        (_settings.DriveSyncSeconds==0 ? "Auto-sync off." : "Confirm a first sync to enable automatic updates."));
+
+    private void ConfigureDrive()
+    {
+        _driveAuto?.Dispose();
+        _driveAuto=null;
+        if (OperatingSystem.IsWindows() && !_previewMode && _settings.DriveSyncSeconds>0 &&
+            !string.IsNullOrWhiteSpace(_settings.ObsidianVaultFolder))
+        {
+            try
+            {
+                var folder=ObsidianNotesSync.GetNotesFolder(_settings.ObsidianVaultFolder,_settings.NotesSubfolder);
+                if (Directory.Exists(folder) && File.Exists(PocketDrive.StatePath(folder)) && new PocketDrive().Saved)
+                    _driveAuto=new PocketAuto(folder,_settings.DriveSyncSeconds);
+            }
+            catch(Exception ex) { CrashLogger.LogRecoverable(ex,"Drive auto-sync"); }
+        }
+        ShowDriveStatus();
+    }
+
     private bool _pendingTypography;
     private void OnSettingsChanged(SettingsChangeKind change)
     {
+        if ((change & SettingsChangeKind.ObsidianExport) != 0) ConfigureDrive();
         if ((change & SettingsChangeKind.PeriodicReview) != 0) RestartPeriodicReview();
         if ((change & SettingsChangeKind.InternetMonitor) != 0) RestartInternetMonitor();
         if ((change & (SettingsChangeKind.ActivityWatch | SettingsChangeKind.ObsidianExport)) != 0)
@@ -1571,6 +1597,7 @@ public partial class ControllerWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _driveAuto?.Dispose();
         if (_lapSource != null) _lapSource.CollectionChanged -= MarkLapsChanged;
         _isExiting = true;
         if (_pendingDesktopPetSizeSave) PersistSettings();

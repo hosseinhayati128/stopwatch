@@ -81,7 +81,16 @@ public final class MainActivity extends Activity {
         profileButton.setSingleLine();
         profileButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         profileButton.setOnClickListener(v->chooseProfile());
-        root.addView(profileButton,new LinearLayout.LayoutParams(-1,panel.dp(48)));
+        Intent drive=new Intent().setClassName(this,getPackageName()+".DriveActivity");
+        if(drive.resolveActivity(getPackageManager())!=null) {
+            LinearLayout row=new LinearLayout(this);
+            row.addView(profileButton,new LinearLayout.LayoutParams(0,panel.dp(48),1));
+            Button connect=new Button(this);
+            connect.setText("Drive");
+            connect.setOnClickListener(v->startActivity(drive));
+            row.addView(connect);
+            root.addView(row);
+        } else root.addView(profileButton,new LinearLayout.LayoutParams(-1,panel.dp(48)));
         updateProfile();
         LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(-1,0,1);
         root.addView(panel,area);
@@ -121,7 +130,7 @@ public final class MainActivity extends Activity {
                 if(profiles.records(current).getAll().isEmpty()) {
                     profiles.select(profiles.index.getString("original",null));
                     profiles.options(current).edit().clear().apply();
-                    profiles.index.edit().remove("name."+current).apply();
+                    profiles.index.edit().remove("name."+current).remove("drive."+current).apply();
                     updateProfile();
                 }
             });
@@ -152,7 +161,13 @@ public final class MainActivity extends Activity {
     private void settings() {
         SharedPreferences prefs=getSharedPreferences("appearance",0);
         boolean[] values={prefs.getBoolean("compact",false),prefs.getBoolean("translucent",false)};
-        new AlertDialog.Builder(this).setTitle("Floating panel")
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Floating panel");
+        if(getApplication() instanceof SyncHost) {
+            SyncHost sync=(SyncHost)getApplication();
+            builder.setTitle("Floating panel · "+sync.status())
+                .setNeutralButton("Auto-sync",(dialog,which)->sync.settings(this));
+        }
+        builder
             .setMultiChoiceItems(new String[]{"Compact size","85% opacity"},values,
                 (dialog,i,checked)->values[i]=checked)
             .setPositiveButton("Apply",(dialog,which)->prefs.edit()
@@ -162,6 +177,14 @@ public final class MainActivity extends Activity {
     @Override public void onSaveInstanceState(Bundle out) {
         out.putBoolean("waiting",waiting);
         super.onSaveInstanceState(out);
+    }
+    @Override public void onStart() {
+        super.onStart();
+        if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).screen(true);
+    }
+    @Override public void onStop() {
+        if(getApplication() instanceof SyncHost) ((SyncHost)getApplication()).screen(false);
+        super.onStop();
     }
     @Override public void onResume() {
         super.onResume();

@@ -4,6 +4,10 @@ import java.util.*;
 
 public class TaskTest {
     public static void main(String[] args) {
+        assert PanelSize.resize(504,150,1.5f,284,900)==436;
+        assert PanelSize.resize(636,-500,1.5f,324,900)==324;
+        assert PanelSize.resize(504,800,1.5f,284,750)==500;
+        assert PanelSize.resize(426,0,1.5f,284,426)==284;
         String day = Task.today();
         assert day.length() == 8;
         Task a = new Task("100", "  خرید: milk ☕ ", day, false);

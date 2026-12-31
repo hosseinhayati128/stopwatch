@@ -64,6 +64,15 @@ public partial class SettingsWindow : Window
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _historyProvider = historyProvider;
         InitializeComponent();
+        DriveCard.IsVisible = OperatingSystem.IsWindows();
+        DriveInterval.ItemsSource=new[] {"Off","30 seconds","1 minute","5 minutes","15 minutes"};
+        DriveInterval.SelectionChanged+=(_,_)=>{
+            if(_loading || DriveInterval.SelectedIndex<0) return;
+            _settings.DriveSyncSeconds=PocketAuto.Intervals[DriveInterval.SelectedIndex];
+            SettingsChanged?.Invoke(SettingsChangeKind.None);
+            DriveConfigurationChanged?.Invoke();
+        };
+        DriveForget.IsVisible = DriveResume.IsVisible = OperatingSystem.IsWindows() && new PocketDrive().Saved;
         SizeChanged+=(_,_)=>UpdateTodoResponsiveLayout();
 
         _previewTimer = new DispatcherTimer
@@ -188,6 +197,7 @@ public partial class SettingsWindow : Window
                 CloseActionChoice.Exit => 2,
                 _ => 0
             };
+            DriveInterval.SelectedIndex=Math.Max(0,Array.IndexOf(PocketAuto.Intervals,_settings.DriveSyncSeconds));
             ObsidianAutoSyncCheck.IsChecked = _settings.ObsidianAutoSyncEnabled;
             ObsidianLogUnnamedCheck.IsChecked = _settings.ObsidianLogUnnamedTimers;
             ObsidianFolderTextBox.Text = _settings.ObsidianVaultFolder;
@@ -1340,6 +1350,7 @@ public partial class SettingsWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        driveRequest?.Cancel();
         DismissInternetExport();
         CancelInternetCheck();
         CancelActivityWatchConnection(); CancelActivityWatchExport();
