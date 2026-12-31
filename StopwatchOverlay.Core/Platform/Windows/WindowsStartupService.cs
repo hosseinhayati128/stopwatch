@@ -45,14 +45,27 @@ public sealed class WindowsStartupService : IStartupService
 
     private static string BuildLaunchCommand()
     {
-        var processPath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(processPath))
-            throw new InvalidOperationException("The application executable path is unavailable.");
-
         var entryAssemblyName = Assembly.GetEntryAssembly()?.GetName().Name;
         var entryAssemblyPath = string.IsNullOrWhiteSpace(entryAssemblyName)
             ? null
             : Path.Combine(AppContext.BaseDirectory, $"{entryAssemblyName}.dll");
+        return BuildLaunchCommand(Environment.ProcessPath, entryAssemblyPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    }
+
+    internal static string BuildLaunchCommand(string? processPath, string? entryAssemblyPath, string localAppData)
+    {
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            var installedExecutable = Path.Combine(localAppData, "Programs", "StopwatchOverlay",
+                "StopwatchOverlay.Desktop.exe");
+            if (File.Exists(installedExecutable))
+                return $"\"{installedExecutable}\"";
+        }
+
+        if (string.IsNullOrWhiteSpace(processPath))
+            throw new InvalidOperationException("The application executable path is unavailable.");
+
         if (string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet",
                 StringComparison.OrdinalIgnoreCase)
             && entryAssemblyPath != null

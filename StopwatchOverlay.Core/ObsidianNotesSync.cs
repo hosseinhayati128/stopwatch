@@ -244,8 +244,18 @@ public static class ObsidianNotesSync
 
     private sealed record TaskBlock(NoteEntry Entry, int CheckboxIndex, int Start, int Length);
 
-    internal static IEnumerable<NoteEntry> ReadTodoFile(string path) =>
-        ReadTaskBlocks(File.ReadAllText(path, new UTF8Encoding(false,true)),NoteType.Todo).Select(block=>block.Entry);
+    internal static IReadOnlyList<NoteEntry> ReadTodoFile(string file)
+    {
+        var path = Path.GetFullPath(file);
+        if (!string.Equals(Path.GetFileName(path), TodosFileName, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Choose a Todos.md file.", nameof(file));
+        string text = File.ReadAllText(path, new UTF8Encoding(false, true));
+        var rows = ReadTaskBlocks(text, NoteType.Todo).Select(block => block.Entry)
+            .OrderByDescending(entry => entry.Timestamp).ToArray();
+        if (rows.Length == 0 && Regex.IsMatch(text, @"(?m)^\s*-\s*\[[ xX]\]"))
+            throw new InvalidDataException("This file has task checkboxes but no recognized Stopwatch tasks.");
+        return rows;
+    }
 
     private static IReadOnlyList<TaskBlock> ReadTaskBlocks(string content, NoteType type)
     {

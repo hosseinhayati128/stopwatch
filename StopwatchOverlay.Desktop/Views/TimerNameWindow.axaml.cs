@@ -16,6 +16,7 @@ public partial class TimerNameWindow : Window
     private readonly Func<string, string>? _getProjectCategory;
     private readonly Func<string, double>? _getProjectScore;
     private readonly string? _theme;
+    private readonly bool _pixel;
     private bool _isAddingProject;
     private bool _isAddingCategory;
 
@@ -38,7 +39,8 @@ public partial class TimerNameWindow : Window
         Func<string, string>? getProjectCategory = null,
         double currentScorePerHour = 1.0,
         Func<string, double>? getProjectScore = null,
-        string? theme = null)
+        string? theme = null,
+        bool pixel = false)
     {
         InitializeComponent();
 
@@ -47,6 +49,7 @@ public partial class TimerNameWindow : Window
         _getProjectCategory = getProjectCategory;
         _getProjectScore = getProjectScore;
         _theme = theme;
+        _pixel = pixel;
         Category = string.IsNullOrWhiteSpace(currentCategory) ? "Work" : currentCategory.Trim();
         ScorePerHour = NormalizeScore(currentScorePerHour);
         ScorePerHourBox.Value = (decimal)ScorePerHour;
@@ -119,7 +122,7 @@ public partial class TimerNameWindow : Window
 
         SelectInitialProject();
         ApplyNavigatorLayout();
-        Opened += (_, _) => ProjectSelector.Focus();
+        Opened += (_, _) => FocusProjectSelector();
     }
 
     public static async Task<(bool Accepted, string ProjectName, string Category, double ScorePerHour)> ShowAsync(
@@ -133,9 +136,10 @@ public partial class TimerNameWindow : Window
         Func<string, string>? getProjectCategory = null,
         double currentScorePerHour = 1.0,
         Func<string, double>? getProjectScore = null,
-        string? theme = null)
+        string? theme = null,
+        bool pixel = false)
     {
-        var dialog = new TimerNameWindow(currentName, projectNames, isCreatingTimer, renameShortcut, categories, currentCategory, getProjectCategory, currentScorePerHour, getProjectScore, theme);
+        var dialog = new TimerNameWindow(currentName, projectNames, isCreatingTimer, renameShortcut, categories, currentCategory, getProjectCategory, currentScorePerHour, getProjectScore, theme, pixel);
         if (owner != null)
         {
             var res = await dialog.ShowDialog<bool>(owner);
@@ -251,7 +255,7 @@ public partial class TimerNameWindow : Window
         }
         else if (IsLoaded)
         {
-            ProjectSelector.Focus();
+            FocusProjectSelector();
         }
     }
 

@@ -178,7 +178,8 @@ public partial class ControllerWindow
         getProjectCategory: _projectHistory.GetProjectCategory,
         currentScorePerHour: session?.ScorePerHour ?? 1,
         getProjectScore: _projectHistory.GetProjectScorePerHour,
-        theme: _settings.ThemeMode);
+        theme: _settings.ThemeMode,
+        pixel: _settings.NikaControllerPixel);
 
     private void ApplyProjectChoice(TimerSession session, TimerNameWindow dialog)
     {
