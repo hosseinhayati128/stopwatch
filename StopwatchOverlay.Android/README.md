@@ -24,7 +24,7 @@ Open **Profile** on the main screen. Existing tasks belong to **Personal**.
 Choose **New** for a separate list or **Rename** to keep the current ID and
 change its label. Each list has independent tasks, manual order, sorting and
 completed visibility. Tap the floating profile name to switch lists.
-Drag the header to move the window and use the minimize button to fold it. Themes,
+Drag the header to move the window and tap the logo or minimize button to fold it. Themes,
 size and transparency are shared. Finish edits before changing profiles.
 Only empty, non-original local profiles can be removed.
 

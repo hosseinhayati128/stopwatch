@@ -56,7 +56,10 @@ public final class ProfileInstrument extends Instrumentation {
         measure(step,440,0);
         check(text.getLineCount()>40 && text.getEllipsize()==null && !panel.editing());
         profiles.index.registerOnSharedPreferenceChangeListener(panel);
-        TextView header=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(0);
+        LinearLayout toolbar=(LinearLayout)panel.getChildAt(0);
+        ImageView logo=(ImageView)toolbar.getChildAt(0);
+        check(logo.isClickable() && logo.getDrawable()!=null && logo.getVisibility()==View.VISIBLE);
+        TextView header=(TextView)toolbar.getChildAt(1);
         String original=profiles.active();
         for(int target:new int[]{1,0}) {
             check(header.performClick());

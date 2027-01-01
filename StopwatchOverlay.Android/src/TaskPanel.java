@@ -3,7 +3,6 @@ package app.stopwatch.pocket;
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.text.*;
@@ -34,6 +33,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private boolean nika, pixel;
     private int theme=-1, ink, muted, accent;
     private Nika.Frame paper;
+    private final ImageView logo;
     private final LinearLayout toolbar, tabs;
     private final ListView list;
     private final Rows adapter = new Rows();
@@ -100,11 +100,17 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         toolbar.setBaselineAligned(false);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         addView(toolbar);
+        logo=new ImageView(c);
+        logo.setScaleType(ImageView.ScaleType.FIT_XY);
+        logo.setPadding(0,0,dp(6),0);
+        toolbar.addView(logo,dp(58),dp(52));
         heading = label("My tasks",19,WHITE);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         toolbar.addView(heading,new LayoutParams(0,-2,3));
         if (host != null) {
+            host.draggable(logo,host::collapse);
+            logo.setContentDescription("Minimize, drag to move");
             host.draggable(heading, this::profileMenu);
             button(toolbar,"−",WHITE,v->host.collapse()).setContentDescription("Minimize");
             button(toolbar,"×",WHITE,v->host.stopSelf()).setContentDescription("Close overlay");
@@ -157,19 +163,17 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         heading.setTypeface(display);
         heading.setTextSize(nika ? (host==null ? 26 : 19) : 19);
         heading.setTextColor(nika ? Nika.IVORY : WHITE);
-        Drawable crest=nika ? getContext().getDrawable(R.drawable.skull) : null;
-        if (crest!=null) crest.setBounds(0,0,dp(52),dp(52));
-        heading.setCompoundDrawables(crest,null,null,null);
-        heading.setCompoundDrawablePadding(dp(6));
+        logo.setVisibility(nika ? VISIBLE : GONE);
+        logo.setImageResource(nika ? R.drawable.skull : 0);
         heading.setIncludeFontPadding(false);
         heading.setMaxLines(nika ? 2 : 1);
         heading.setEllipsize(TextUtils.TruncateAt.END);
-        for(int i=1;i<toolbar.getChildCount();i++) {
+        for(int i=2;i<toolbar.getChildCount();i++) {
             TextView control=(TextView)toolbar.getChildAt(i);
             control.setTextSize(22);
-            control.setText(nika ? "" : i==1 ? "−" : "×");
+            control.setText(nika ? "" : i==2 ? "−" : "×");
             control.setBackground(nika ? new InsetDrawable(getContext().getDrawable(
-                    i==1 ? R.drawable.collapse : R.drawable.close),dp(15)) : null);
+                    i==2 ? R.drawable.collapse : R.drawable.close),dp(15)) : null);
             control.setPadding(0,0,0,0);
             control.setLayoutParams(new LayoutParams(dp(48),dp(48)));
         }
