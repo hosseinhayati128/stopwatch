@@ -91,10 +91,22 @@ final class Task {
 
     // A null order selects priority mode. An empty manual order keeps newest-first ties.
     static List<Task> select(Map<String, ?> records, String filter,String order) {
+        return select(records,filter,order,Collections.emptySet());
+    }
+
+    static List<Task> select(Map<String, ?> records,String filter,String order,Set<String> pins) {
+        return select(records,filter,order,pins,"");
+    }
+
+    static List<Task> select(Map<String, ?> records,String filter,String order,Set<String> pins,String front) {
         List<Task> tasks = new ArrayList<>();
         Map<String,Integer> positions=new HashMap<>();
         if(order!=null && !order.isEmpty()) {
             for(String key:order.split(",")) positions.put(key,positions.size());
+        }
+        if(!front.isEmpty()) {
+            String[] newest=front.split(",");
+            for(int i=0;i<newest.length;i++) positions.put(newest[i],i-newest.length);
         }
         for (Map.Entry<String, ?> item : records.entrySet()) {
             Task t = decode(item.getKey(), (String)item.getValue());
@@ -102,9 +114,11 @@ final class Task {
         }
         Collections.sort(tasks,(a,b)->{
             if(a.done!=b.done) return a.done ? 1 : -1;
-            Integer left=order==null ? Integer.valueOf(a.priority) : positions.get(a.id);
-            Integer right=order==null ? Integer.valueOf(b.priority) : positions.get(b.id);
-            int diff=Integer.compare(left==null ? Integer.MAX_VALUE : left,right==null ? Integer.MAX_VALUE : right);
+            int pinned=Boolean.compare(pins.contains(b.id),pins.contains(a.id));
+            if(pinned!=0) return pinned;
+            Integer left=positions.get(a.id),right=positions.get(b.id);
+            int diff=Integer.compare(left!=null ? left : order==null ? a.priority : Integer.MAX_VALUE,
+                                     right!=null ? right : order==null ? b.priority : Integer.MAX_VALUE);
             return diff!=0 ? diff : b.id.compareTo(a.id);
         });
         return tasks;

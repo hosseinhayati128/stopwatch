@@ -48,6 +48,16 @@ public class TaskTest {
         assert Task.orderOf(Task.select(rows,null,"")).equals("103,101,100,102");
         assert Task.swap(Task.select(rows,null,order),"100","102")==null;
         for(int rank=1;rank<=10;rank++) assert Task.decode("100",a.rank(rank).encode()).priority==rank;
+        Set<String> pins=new HashSet<>(Arrays.asList("100","102"));
+        assert Task.select(rows,null,null,pins).get(0).id.equals("100");
+        assert Task.orderOf(Task.select(rows,null,"",pins)).equals("100,103,101,102");
+        assert Task.select(rows,day,null,pins).get(0).id.equals("100");
+        pins.clear();
+        assert Task.orderOf(Task.select(rows,null,"",pins)).equals("103,101,100,102");
+        for(String sort:new String[]{null,order}) {
+            assert Task.orderOf(Task.select(rows,null,sort,pins,"101,100,")).equals("101,100,103,102");
+            assert Task.orderOf(Task.select(rows,day,sort,Collections.singleton("103"),"101,100,")).equals("103,100,102");
+        }
         System.out.println("Task tests passed");
     }
 }

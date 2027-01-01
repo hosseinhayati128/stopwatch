@@ -1,6 +1,8 @@
 package app.stopwatch.pocket;
 
 import android.app.Instrumentation;
+import org.json.JSONObject;
+import org.json.JSONArray;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
@@ -55,6 +57,13 @@ public final class ProfileInstrument extends Instrumentation {
         adapter.getView(position+2,step,list);
         measure(step,440,0);
         check(text.getLineCount()>40 && text.getEllipsize()==null && !panel.editing());
+        LinearLayout tools=(LinearLayout)adapter.getView(position+1,null,list);
+        TextView pin=(TextView)tools.getChildAt(3);
+        check("Pin".contentEquals(pin.getText()) && pin.performClick());
+        check(((Task)adapter.getItem(0)).id.equals(task.id));
+        adapter.getView(1,tools,list);
+        check("Unpin".contentEquals(pin.getText()) && pin.performClick());
+        check(!profiles.options(profiles.active()).contains("pins"));
         profiles.index.registerOnSharedPreferenceChangeListener(panel);
         LinearLayout toolbar=(LinearLayout)panel.getChildAt(0);
         ImageView logo=(ImageView)toolbar.getChildAt(0);
@@ -74,6 +83,13 @@ public final class ProfileInstrument extends Instrumentation {
         }
         check(original.equals(profiles.active()) && header.performClick() && panel.closePicker());
         profiles.index.unregisterOnSharedPreferenceChangeListener(panel);
+        java.lang.reflect.Method store=TaskPanel.class.getDeclaredMethod("store",Task.class);
+        store.setAccessible(true);
+        Task fresh=new Task("001","New on Android","",false);
+        store.invoke(panel,fresh);
+        check(((Task)adapter.getItem(0)).id.equals(fresh.id));
+        store.invoke(panel,fresh.toggle());
+        check(!((Task)adapter.getItem(0)).id.equals(fresh.id));
     }
 
     private void checkReader(Context c) throws Exception {
@@ -107,6 +123,229 @@ public final class ProfileInstrument extends Instrumentation {
         checkFloating(c,task);
     }
 
+    private org.json.JSONObject update(int n,long sender,long chat,int thread,String text) throws Exception {
+        return new org.json.JSONObject().put("update_id",n).put("message",new org.json.JSONObject()
+            .put("date",1700000000).put("text",text).put("from",new org.json.JSONObject().put("id",sender))
+            .put("chat",new org.json.JSONObject().put("id",chat).put("type",chat<0?"supergroup":"private"))
+            .put("is_topic_message",thread>0).put("message_thread_id",thread));
+    }
+
+    private void checkBot(Context c,Profiles p,String home,String work) throws Exception {
+        String secret="test-value";
+        String cipher=LocalSecret.protect("PocketTelegram",secret,true);
+        check(!cipher.contains(secret) && LocalSecret.protect("PocketTelegram",cipher,false).equals(secret));
+        Telegram bot=new Telegram(c,p,new SyncQueue(c));
+        android.content.SharedPreferences s=c.getSharedPreferences("telegram",0);
+        s.edit().clear().putString("pair",home).putString("bot","DemoBot").putString("code","abc")
+            .putLong("expires",System.currentTimeMillis()+60000).commit();
+        bot.receive(update(1,7,7,0,"/start abc"));
+        bot.receive(update(2,7,7,0,"hello"));
+        bot.receive(update(2,7,7,0,"hello"));
+        bot.receive(update(3,8,8,0,"ignored"));
+        check(p.records(home).getAll().size()==2);
+        String front=p.options(home).getString("front","");
+        check(front.endsWith(",") && front.indexOf(',')==front.length()-1);
+        check(Task.select(p.records(home).getAll(),null,"k",java.util.Collections.emptySet(),front).get(0).title.equals("hello"));
+        s.edit().putString("pair",work).putString("code","xyz").commit();
+        bot.receive(update(4,8,-9,3,"/link@DemoBot xyz"));
+        check(!s.contains("route."+work));
+        bot.receive(update(5,7,-9,3,"/link@DemoBot xyz"));
+        bot.receive(update(6,8,-9,3,"/todo ignored"));
+        bot.receive(update(7,7,-9,4,"/todo ignored"));
+        bot.receive(update(8,7,-9,3,"ignored"));
+        bot.receive(update(9,7,-9,3,"/todo@DemoBot task"));
+        check(p.records(work).getAll().size()==2);
+        String id=null;
+        for(String k:p.records(work).getAll().keySet()) if(!k.equals("k")) id=k;
+        check("0:task".equals(p.records(work).getString(id,null)));
+        String key="out."+work+"."+id;
+        TelegramApi fake=new TelegramApi("123:"+"abcdefghijklmnopqrst") {
+            @Override Object call(String method,org.json.JSONObject body) throws Exception {
+                check(body.getLong("chat_id")==-9);
+                if(method.equals("sendMessage")) {
+                    check(body.getInt("message_thread_id")==3 && body.getString("text").equals("task"));
+                    return new org.json.JSONObject().put("message_id",19);
+                }
+                check(body.getInt("message_id")==19);
+                if(method.equals("editMessageText")) check(body.getJSONArray("entities").length()==1);
+                else check(method.equals("deleteMessage"));
+                return true;
+            }
+        };
+        check(bot.send(fake,key,s.getString(key,null)));
+        check(!bot.send(fake,key,s.getString(key,null)));
+        p.records(work).edit().putString(id,"1:edited").commit();
+        check(bot.send(fake,key,s.getString(key,null)));
+        p.records(work).edit().remove(id).commit();
+        check(bot.send(fake,key,s.getString(key,null)) && !s.contains(key));
+        for(String k:p.records(home).getAll().keySet()) if(!k.equals("k")) p.records(home).edit().remove(k).commit();
+        s.edit().clear().commit();
+    }
+
+    private void checkHabitica(Context c,Profiles p,String home) throws Exception {
+        String profile=p.ids().get(1);
+        android.content.SharedPreferences state=c.getSharedPreferences("habitica",0);
+        state.edit().clear().putString("profile",profile).commit();
+        check(HabiticaApi.clientId(c).matches("[0-9a-f-]{36}-StopwatchOverlay"));
+        String cipher=LocalSecret.protect("PocketHabitica","fake-token",true);
+        check("fake-token".equals(LocalSecret.protect("PocketHabitica",cipher,false)));
+        String uuid=java.util.UUID.randomUUID().toString(),id="habitica-"+uuid;
+        JSONObject item=new JSONObject().put("type","todo").put("id",uuid).put("text","First")
+            .put("completed",false).put("checklist",new JSONArray().put(new JSONObject()
+                .put("text","Step").put("completed",false)));
+        JSONArray rows=new JSONArray().put(item);
+        HabiticaSync sync=new HabiticaSync(p,state);
+        sync.merge(rows,false);
+        check(sync.write==null && sync.db.contains(id) && !p.records(home).contains(id));
+        Task local=Task.decode(id,sync.db.getString(id,null)).rank(1).edit("First",Task.today());
+        sync.db.edit().putString(id,local.encode()).commit();
+        item.put("text","Updated");
+        item.getJSONArray("checklist").getJSONObject(0).put("completed",true);
+        sync.merge(rows,false);
+        local=Task.decode(id,sync.db.getString(id,null));
+        check(local.title.equals("Updated") && local.priority==1 && local.day.equals(Task.today()) && local.completedSteps()==1);
+        sync.db.edit().putString(id,local.toggle().encode()).commit();
+        sync.merge(rows,false);
+        check(sync.write.path.equals(uuid+"/score/up") && sync.ready(sync.write));
+        sync.accept(sync.write,new JSONObject());
+        item.put("completed",true);
+        sync=new HabiticaSync(p,state);
+        sync.merge(new JSONArray(),false);
+        sync.merge(rows,true);
+        check(sync.write==null);
+        item.put("completed",false);
+        sync.merge(rows,false);
+        check(!Task.decode(id,sync.db.getString(id,null)).done);
+        sync.db.edit().putString(id,"0:Local edit").commit();
+        sync.merge(rows,false);
+        check(sync.write.method.equals("PUT") && sync.write.body.getString("text").equals("Local edit"));
+        item.put("text","Other edit");
+        sync=new HabiticaSync(p,state);
+        sync.merge(rows,false);
+        check(sync.conflicts==1 && sync.write==null && sync.db.getString(id,"").equals("0:Local edit"));
+        sync.db.edit().remove(id).putString("new-item","0:Created").commit();
+        state.edit().putString("new.new-item","").commit();
+        sync=new HabiticaSync(p,state);
+        sync.merge(rows,false);
+        check(!sync.db.contains(id) && sync.write.path.equals("user") && sync.ready(sync.write));
+        String alias=sync.write.body.getString("alias");
+        sync=new HabiticaSync(p,state);
+        sync.merge(new JSONArray(),false);
+        check(sync.write==null);
+        item.put("alias",alias).put("text","Created").put("checklist",new JSONArray()).put("id",java.util.UUID.randomUUID().toString());
+        sync.merge(rows,false);
+        check(!state.contains("new.new-item") && state.getString("base.new-item","").equals("0:Created"));
+        item.put("alias","stopwatch-abc").put("id",java.util.UUID.randomUUID().toString());
+        sync.merge(rows,false);
+        check(!sync.db.contains("habitica-"+item.getString("id")));
+        sync.db.edit().remove("new-item").commit();
+        state.edit().clear().commit();
+    }
+
+    private JSONObject todo(String text) throws Exception {
+        return new JSONObject().put("type","todo").put("id",java.util.UUID.randomUUID().toString())
+            .put("text",text).put("completed",false).put("checklist",new JSONArray());
+    }
+
+    private void checkDeletes(Context c,Profiles p) throws Exception {
+        p.save(null,"Deletion checks");
+        android.content.SharedPreferences state=c.getSharedPreferences("habitica",0);
+        state.edit().clear().putString("profile",p.active()).commit();
+        HabiticaSync s=new HabiticaSync(p,state);
+        JSONObject a=todo("First"),b=todo("Second"),d=todo("Third");
+        String remote=a.getString("id"),id="habitica-"+remote;
+        JSONArray all=new JSONArray().put(a).put(b).put(d),other=new JSONArray().put(b).put(d);
+        JSONArray empty=new JSONArray();
+        s.merge(all,false);
+        check(s.db.getAll().size()==3);
+        s.merge(other,false);
+        check(s.write==null && s.checkCompleted);
+        s.merge(new JSONArray().put(a.put("completed",true)),true);
+        check(s.write==null && Task.decode(id,s.db.getString(id,null)).done);
+        s.merge(other,false);
+        s.merge(empty,true);
+        check(s.write.review && s.write.method.equals("GET"));
+        s.accept(s.write,a);
+        check(s.db.contains(id));
+        a.put("completed",false);
+        s.merge(all,false);
+        s.merge(empty,false);
+        s.merge(empty,true);
+        check(s.write.review && s.db.getAll().size()==3);
+        HabiticaSync.Request held=s.write;
+        s.verifiedMissing(held);
+        check(state.contains("review."+held.path) && s.db.getAll().size()==3);
+        HabiticaSync.Request approved=s.review(held.path,false);
+        check(approved!=null && approved.method.equals("GET"));
+        s.db.edit().putString(held.id,"0:Edited while waiting").apply();
+        s.verifiedMissing(approved);
+        check(s.db.getString(held.id,"").equals("0:Edited while waiting"));
+        s.db.edit().putString(held.id,held.value).apply();
+        s.merge(all,false);
+        s.merge(other,false);
+        s.merge(empty,true);
+        check(!s.write.review && s.ready(s.write) && s.write.path.equals(remote));
+        s.verifiedMissing(s.write);
+        check(!s.db.contains(id) && !state.contains("remote."+remote) && s.db.getAll().size()==2);
+        s.merge(new JSONArray().put(d),false);
+        s.merge(empty,true);
+        check(s.write.review);
+        s.verifiedMissing(s.write);
+        s.verifiedMissing(s.review(b.getString("id"),false));
+        check(s.db.getAll().size()==1);
+        state.edit().remove("lastRemoval").apply();
+        s.merge(empty,false);
+        s.merge(empty,true);
+        check(s.write.review && s.db.getAll().size()==1);
+        s.verifiedMissing(s.write);
+        String last="habitica-"+d.getString("id");
+        s.review(d.getString("id"),true);
+        check(s.db.contains(last) && !state.contains("remote."+d.getString("id")));
+        s.merge(new JSONArray().put(d),false);
+        s.db.edit().remove(last).apply();
+        s.merge(new JSONArray().put(d),false);
+        check(s.write==null);
+        state.edit().putBoolean("delete."+last,true).apply();
+        s.merge(new JSONArray().put(d),false);
+        check(s.write.method.equals("DELETE") && s.ready(s.write));
+        s.db.edit().putString(last,"0:Third").apply();
+        check(!s.ready(s.write));
+        s.db.edit().remove(last).apply();
+        s.accept(s.write,new JSONObject());
+        check(!state.contains("remote."+d.getString("id")) && !state.contains("delete."+last));
+        check(!HabiticaApi.taskNotFound(new JSONObject().put("success",false).put("error","NotAuthorized")));
+        check(HabiticaApi.taskNotFound(new JSONObject().put("success",false).put("error","NotFound")));
+        state.edit().clear().commit();
+    }
+
+    private void checkInactiveDrive(Profiles p) throws Exception {
+        String active=p.active();
+        p.save(null,"Offline test");
+        String local=p.active(),target="account/"+local;
+        p.select(active);
+        JSONObject data=new JSONObject().put("id",local).put("version",1).put("manual",false)
+            .put("order","").put("tasks",new JSONObject());
+        p.options(local).edit().putString("syncEmail","test").putString("syncFile","file")
+            .putString("syncTarget",target).putString("syncBase",data.toString()).commit();
+        data.getJSONObject("tasks").put("remote",new Task("remote","From Drive","",false).encode());
+        DriveSync sync=new DriveSync(p,local,target,"file","","test") {
+            @Override JSONObject request(String query,String body) throws Exception {
+                check(body==null);
+                if(query.equals("alt=media")) return data;
+                return new JSONObject().put("fileSize",100).put("etag","v1")
+                    .put("labels",new JSONObject().put("trashed",false));
+            }
+        };
+        check(sync.automatic());
+        sync.upload();
+        p.options(local).edit().putString("syncFile","switched").commit();
+        try { sync.apply(); throw new AssertionError("Changed pairing accepted"); }
+        catch(IllegalStateException expected) {}
+        p.options(local).edit().putString("syncFile","file").commit();
+        sync.apply();
+        check(p.active().equals(active) && p.records(local).contains("remote") && !p.records(active).contains("remote"));
+    }
+
     @Override public void onStart() {
         Bundle result=new Bundle();
         try {
@@ -133,10 +372,38 @@ public final class ProfileInstrument extends Instrumentation {
             check(!reopened.options(original).contains("order"));
             check(reopened.records(work).getString("k","").equals("1:work"));
             check(reopened.records(original).getString("k","").equals("0:legacy"));
+            SyncQueue queue=new SyncQueue(c);
+            String drive="Drive."+work;
+            java.util.List<String> keys=java.util.Arrays.asList(drive,"Telegram","Habitica");
+            for(String key:keys) queue.mark(key);
+            check(queue.summary(keys).equals("Offline"));
+            queue=new SyncQueue(c);
+            check(queue.connection(true) && !queue.connection(true));
+            check(queue.summary(keys).equals("Pending"));
+            check(queue.batch(java.util.Arrays.asList(original,work,work)).equals(java.util.Arrays.asList(work,original)));
+            long ticket=queue.begin(drive);
+            check(queue.summary(keys).equals("Syncing"));
+            queue.mark(drive);
+            queue.finish(drive,ticket,true);
+            check(queue.summary(keys.subList(0,1)).equals("Pending"));
+            queue.finish(drive,queue.begin(drive),false);
+            check(queue.summary(keys).equals("Pending"));
+            for(String key:keys) queue.finish(key,queue.begin(key),true);
+            check(queue.summary(keys).equals("Up to date"));
+            check(queue.connection(false) && queue.summary(keys).equals("Offline"));
+            check(queue.connection(true) && queue.summary(keys).equals("Waiting"));
+            check(!SyncQueue.paired(p.options(work)));
+            p.options(work).edit().putString("syncTarget","fake/work").putString("syncBase","{}")
+                .putString("syncFile","file").putString("syncEmail","fake").apply();
+            check(SyncQueue.paired(p.options(work)) && !SyncQueue.paired(p.options(original)) && original.equals(p.active()));
+            checkBot(c,p,original,work);
+            checkHabitica(c,p,original);
             java.util.concurrent.FutureTask<Void> test=new java.util.concurrent.FutureTask<>(()->{checkReader(c);return null;});
             runOnMainSync(test);
             test.get();
-            result.putString("result","PASS: floating profile switch, return, cancel, main reader, floating Pixel frame, task expand/collapse and inline subtask");
+            checkDeletes(c,p);
+            checkInactiveDrive(p);
+            result.putString("result","PASS: persistent queue, concurrent edits, status, inactive pairing, two-way deletion and bulk guard, direct Habitica two-way merge and recovery, new tasks first, Telegram routing and lifecycle, pin and unpin, floating profile switch, return, cancel, main reader, floating Pixel frame, task expand/collapse and inline subtask");
             finish(-1,result);
         } catch(Throwable ex) {
             result.putString("result",android.util.Log.getStackTraceString(ex));

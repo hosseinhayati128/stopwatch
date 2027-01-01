@@ -28,7 +28,7 @@ try {
     $manifest = if ($ProfileTests) { 'test\AndroidManifest.xml' } else { 'AndroidManifest.xml' }
     Invoke-BuildTool "$tools\aapt2.exe" @('link','-I',$platform,'-A',"$work\assets",'--manifest',$manifest,'--custom-package','app.stopwatch.pocket','--java',$work,'-o',"$work\base.apk","$work\res.zip")
     $sources = (Get-ChildItem src -Filter '*.java').FullName
-    if ($ProfileTests) { $sources += 'test\ProfileInstrument.java' }
+    if ($ProfileTests) { $sources += 'test\ProfileInstrument.java','drive\java\TelegramApi.java','drive\java\Telegram.java','drive\java\LocalSecret.java','drive\java\HabiticaSync.java','drive\java\HabiticaApi.java','drive\java\Habitica.java','drive\java\SyncQueue.java','drive\java\DriveSync.java' }
     Invoke-BuildTool javac (@('-encoding','UTF-8','--release','8','-classpath',$platform,'-d',"$work\classes","$work\app\stopwatch\pocket\R.java") + $sources)
     Invoke-BuildTool javac @('--release','8','-encoding','UTF-8','-cp',"$work\classes",'-d',$work,'test\TaskTest.java','test\ProfileCheck.java')
     Invoke-BuildTool java @('-ea','-cp',"$work;$work\classes",'app.stopwatch.pocket.TaskTest')

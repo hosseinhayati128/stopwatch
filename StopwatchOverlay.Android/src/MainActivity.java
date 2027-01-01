@@ -84,11 +84,21 @@ public final class MainActivity extends Activity implements SharedPreferences.On
         Intent drive=new Intent().setClassName(this,getPackageName()+".DriveActivity");
         if(drive.resolveActivity(getPackageManager())!=null) {
             LinearLayout row=new LinearLayout(this);
-            row.addView(profileButton,new LinearLayout.LayoutParams(0,panel.dp(48),1));
+            root.addView(profileButton,new LinearLayout.LayoutParams(-1,panel.dp(48)));
             Button connect=new Button(this);
             connect.setText("Drive");
             connect.setOnClickListener(v->startActivity(drive));
-            row.addView(connect);
+            row.addView(connect,new LinearLayout.LayoutParams(0,panel.dp(48),1));
+            Button telegram=new Button(this);
+            telegram.setText("Telegram");
+            telegram.setAllCaps(false);
+            telegram.setOnClickListener(v->((SyncHost)getApplication()).telegram(this));
+            row.addView(telegram,new LinearLayout.LayoutParams(0,panel.dp(48),1));
+            Button habitica=new Button(this);
+            habitica.setText("Habitica");
+            habitica.setAllCaps(false);
+            habitica.setOnClickListener(v->((SyncHost)getApplication()).habitica(this));
+            row.addView(habitica,new LinearLayout.LayoutParams(0,panel.dp(48),1));
             root.addView(row);
         } else root.addView(profileButton,new LinearLayout.LayoutParams(-1,panel.dp(48)));
         updateProfile();
@@ -128,6 +138,8 @@ public final class MainActivity extends Activity implements SharedPreferences.On
                 }).setPositiveButton("New",(d,i)->nameProfile(null))
                 .setNeutralButton("Rename",(d,i)->nameProfile(current));
         if(!current.equals(profiles.index.getString("original",null)) &&
+                !getSharedPreferences("telegram",0).contains("route."+current) &&
+                !current.equals(getSharedPreferences("habitica",0).getString("profile",null)) &&
                 profiles.records(current).getAll().isEmpty()) {
             chooser.setNegativeButton("Remove empty",(d,i)->{
                 if(profiles.records(current).getAll().isEmpty()) {

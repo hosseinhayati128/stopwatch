@@ -6,13 +6,14 @@ import java.net.*;
 import java.util.*;
 import org.json.*;
 
-final class DriveSync {
+class DriveSync {
     private final String id,target,file,token,local,email;
     private final Profiles profiles;
     private final SharedPreferences db,options;
     private String etag;
     private ProfileMerge before,remote,merged;
-    private boolean first;
+    private boolean first,background;
+    private String originalTag;
 
     DriveSync(Profiles profiles,String local,String target,String file,String token,String email) {
         this.profiles=profiles;
@@ -54,7 +55,7 @@ final class DriveSync {
         return a.manual==b.manual && a.order.equals(b.order) && a.tasks.equals(b.tasks);
     }
 
-    private JSONObject request(String query,String body) throws Exception {
+    JSONObject request(String query,String body) throws Exception {
         String path=(body==null ? "" : "upload/")+"drive/v2/files/"+file+"?"+query;
         HttpURLConnection c=(HttpURLConnection)new URL("https://www.googleapis.com/"+path).openConnection();
         try {
@@ -85,6 +86,8 @@ final class DriveSync {
 
     boolean automatic() throws Exception {
         if(!options.contains("syncBase") || !target.equals(options.getString("syncTarget",null))) throw new IllegalStateException();
+        background=true;
+        originalTag=options.getString("syncTag",null);
         preview();
         if(first || (!read(new JSONObject(options.getString("syncBase",""))).tasks.isEmpty() &&
             (before.tasks.isEmpty() || remote.tasks.isEmpty() || merged.tasks.isEmpty()))) throw new IllegalStateException();
@@ -116,7 +119,11 @@ final class DriveSync {
     }
 
     private void check() {
-        if(!local.equals(profiles.active()) || !same(current(),before)) throw new IllegalStateException();
+        boolean valid=background ? SyncQueue.paired(options) && profiles.name(local)!=null
+            && target.equals(options.getString("syncTarget",null)) && file.equals(options.getString("syncFile",null))
+            && email.equals(options.getString("syncEmail",null)) && Objects.equals(originalTag,options.getString("syncTag",null))
+            : local.equals(profiles.active());
+        if(!valid || !same(current(),before)) throw new IllegalStateException();
     }
 
     void upload() throws Exception {

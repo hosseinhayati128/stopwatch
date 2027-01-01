@@ -10,6 +10,13 @@ inside its row. Scroll the list to read it, tap again to collapse, or
 long-press to edit. Short titles open the editor directly. In the main app,
 clipped titles open a scrollable reader with Edit and Close controls.
 
+New Android and Telegram tasks appear just below pins, newest first.
+Select a sort mode again to reapply it. Manual moves save the displayed order.
+
+Tap the arrow on a task and choose **Pin** or **Unpin**. Pins are local to
+each Android profile. Pinned tasks come first in both sort modes, with
+completed tasks still grouped below open tasks. Today keeps its date filter.
+
 ## Resize the floating list
 
 Drag the bottom-right corner of Add todo to change width and height.
@@ -30,6 +37,63 @@ Only empty, non-original local profiles can be removed.
 
 These are separate lists on the same device, not separate security identities.
 Google Drive sign-in and live transfer are not active in the standard APK.
+
+## Direct Habitica sync in the connected Android build
+
+Select the intended profile, then tap **Habitica**. Enter your Habitica User ID
+and API token. The app supplies the public X-Client identifier automatically.
+The API token is protected with an Android Keystore key separate from Telegram.
+Only one profile and account are paired on this tablet. Disconnect removes
+the token and keeps verified links for the same account and profile.
+
+Open personal Habitica To-Dos import automatically. Windows-managed aliases,
+group and challenge tasks are excluded. New Android and Telegram tasks are
+sent automatically. Existing open Android tasks are optional. Keep that box
+unchecked if those tasks are already in Habitica. The app never pairs by
+title. Use one Android writer per profile. Drive can distribute imported tasks
+to other devices. Do not bulk-export the same tasks from Windows.
+
+Title, checklist and completion changes flow both ways. Completion scores
+the task on Habitica. Priorities, pins, Today, Habitica notes and deadlines
+stay independent. Confirming a linked task deletion in Android queues its
+Habitica deletion. Missing local records alone never trigger a remote delete.
+After seeing a linked task, Android checks both Habitica feeds and then the
+individual task before removing an unchanged copy. Multiple missing tasks,
+completed tasks, the last open task and rapid repeats require individual
+review in **Habitica → Review**. Choose **Keep local** to unlink a copy.
+Deleting from the profile may also affect Drive and linked Telegram copies.
+Conflicting edits are held until you
+make both copies match. The completed feed covers the latest 30 completions
+for linked tasks. Older missing links are not automatically recreated.
+
+Checks run while the main screen or floating bubble is open, normally every
+five minutes and after edits. Requests are spaced by at least 30 seconds.
+Use **Habitica → Sync now** to request a check and reopen to see status.
+See the [Habitica API](https://apidoc.habitica.com/) and
+[API usage guidelines](https://github.com/HabitRPG/habitica/wiki/API-Usage-Guidelines).
+
+## Telegram in the connected Android build
+
+1. Choose the profile for private messages and open **Telegram** in the main app.
+   Enter the token from @BotFather on the device. Use a bot that no other app
+   polls. The Windows sender can share it. Bots with webhooks are rejected.
+2. Copy the pairing command and send it privately to the bot within ten minutes.
+   Return, tap **Check**, then reopen Telegram settings to check the link.
+   Send plain text to the bot to add a task to this profile.
+3. To use a group, select a different profile, open **Telegram → Link topic**,
+   and send the displayed command in that topic from the paired account.
+   Use **/todo@YourBot task text** in the topic. Only the paired sender is
+   accepted. Members of the topic can see the tasks sent there.
+
+New tasks created here or received through the bot get a bot message. Changes
+to linked tasks update that message, including strike-through on completion.
+Deletion requests apply to bot copies only and can fail under Telegram's rules.
+Existing tasks and tasks first imported from Drive are not posted. Bot links
+and encrypted credentials stay on this device. Disconnecting forgets all
+links and pending updates without deleting messages or local tasks.
+The app polls while open or floating, normally every 30 seconds. Telegram
+retains pending updates for a limited time. Network failure after a send
+can cause a duplicate on retry. Long posts are clipped to 4096 characters.
 
 ## Drive profile preview
 
@@ -56,8 +120,13 @@ uses Google Play services only for account authorization. It requests
 Edits trigger a sync after two quiet seconds. Each running device also checks
 Drive every five minutes by default. In Windows Settings → Obsidian / Markdown
 or Android ⚙ → Auto-sync, choose 30 seconds, 1, 5 or 15 minutes, or Off.
-Off leaves manual sync available. Android checks the active list while the
-main screen or floating bubble is open. It adds no always-running service.
+Off leaves manual sync available. While the main screen or bubble is open, Android
+checks all paired Drive profiles one at a time, starting with pending edits.
+On reconnect it wakes Drive, Telegram and Habitica subject to rate limits.
+The list shows the combined status across linked profiles. Pending can also
+mean a conflict or a failed check. The queue stores only a marker per Drive
+profile and per connected service. Task data stays in the existing stores.
+Closing both the app and bubble pauses checks until the next launch.
 If Google requires consent again, open Drive to reconnect. Offline edits
 stay local and retry on the next check.
 

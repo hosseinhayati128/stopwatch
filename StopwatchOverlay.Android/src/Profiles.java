@@ -36,6 +36,29 @@ final class Profiles {
         return app.getSharedPreferences(id.equals(index.getString("original",null)) ? base : base+"."+id,0);
     }
 
+    // Android edits and Telegram deliveries can arrive on different threads.
+    static synchronized void front(SharedPreferences options,String id,boolean add) {
+        String old=options.getString("front","");
+        String kept=old.startsWith(id+",") ? old.substring(id.length()+1) : old.replace(","+id+",",",");
+        String next=add ? id+","+kept : kept;
+        if(!next.equals(old)) options.edit().putString("front",next.isEmpty() ? null : next).apply();
+    }
+
+    static void removeTask(SharedPreferences db,SharedPreferences appearance,String id) {
+        front(appearance,id,false);
+        Set<String> pins=new HashSet<>(appearance.getStringSet("pins",Collections.emptySet()));
+        if(pins.remove(id)) appearance.edit().putStringSet("pins",pins.isEmpty()?null:pins).apply();
+        db.edit().remove(id).apply();
+        String old=appearance.getString("order","");
+        if(old.isEmpty()) return;
+        List<String> keys=new ArrayList<>(Arrays.asList(old.split(",")));
+        if(!keys.remove(id)) return;
+        String kept=android.text.TextUtils.join(",",keys);
+        // Drop the extra order record when the remaining tasks are already in default order.
+        if(kept.equals(Task.orderOf(Task.select(db.getAll(),null,"")))) kept=null;
+        appearance.edit().putString("order",kept).apply();
+    }
+
     void select(String id) {
         if(name(id)==null) throw new IllegalArgumentException("Unknown profile");
         index.edit().putString("active",id).apply();

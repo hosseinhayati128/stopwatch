@@ -23,6 +23,8 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private final FrameLayout content;
     private ScrollView picker;
     private boolean manual;
+    private String front;
+    private Set<String> pins;
     private String expanded, reading;
     private int readingStep;
     private int expandedAt=-1;
@@ -35,6 +37,14 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private Nika.Frame paper;
     private final ImageView logo;
     private final LinearLayout toolbar, tabs;
+    private TextView syncLabel;
+    private final Runnable updateSync=this::showSync;
+
+    private void showSync() {
+        String text=((SyncHost)getContext().getApplicationContext()).summary();
+        syncLabel.setVisibility(text.isEmpty()?GONE:VISIBLE);
+        syncLabel.setText(text);
+    }
     private final ListView list;
     private final Rows adapter = new Rows();
     private List<Task> tasks = Collections.emptyList();
@@ -124,6 +134,13 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         sort=label("",11,Nika.NAVY);
         sort.setOnClickListener(v->sortMenu());
         tabs.addView(sort,new LayoutParams(0,-2,1));
+        if(c.getApplicationContext() instanceof SyncHost) {
+            syncLabel=label("",10,Nika.NAVY);
+            syncLabel.setPadding(dp(3),0,0,0);
+            syncLabel.setMaxWidth(dp(58));
+            syncLabel.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+            tabs.addView(syncLabel);
+        }
         content = new FrameLayout(c);
         addView(content,new LayoutParams(-1,0,1));
         empty = label("",15,GREY);
@@ -187,6 +204,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         }
         sort.setTypeface(body);
         sort.setTextColor(ink);
+        if(syncLabel!=null) syncLabel.setTextColor(ink);
         sort.setBackground(new InsetDrawable(nika ? new Nika.Frame(this,pixel,Nika.CARD,Nika.BRASS)
                 : shape(SOFT,dp(8)),0,dp(6),0,dp(6)));
         list.setDivider(nika ? new ColorDrawable(pixel ? Color.TRANSPARENT : 0x77956225) : null);
@@ -219,6 +237,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         profile=profiles.active();
         db=profiles.records(profile);
         appearance=profiles.options(profile);
+        front=appearance.getString("front","");
         expanded=null;
         db.registerOnSharedPreferenceChangeListener(this);
         appearance.registerOnSharedPreferenceChangeListener(this);
@@ -227,6 +246,10 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     }
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if(syncLabel!=null) {
+            ((SyncHost)getContext().getApplicationContext()).observe(updateSync,true);
+            showSync();
+        }
         profiles.index.registerOnSharedPreferenceChangeListener(this);
         bindProfile();
     }
@@ -235,6 +258,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         profiles.index.unregisterOnSharedPreferenceChangeListener(this);
         db.unregisterOnSharedPreferenceChangeListener(this);
         appearance.unregisterOnSharedPreferenceChangeListener(this);
+        if(syncLabel!=null) ((SyncHost)getContext().getApplicationContext()).observe(updateSync,false);
         super.onDetachedFromWindow();
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences p,String key) {
@@ -243,7 +267,14 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             else refresh();
             return;
         }
-        if(p==db || "showCompleted".equals(key) || "manual".equals(key) || "order".equals(key)) refresh();
+        if(p==appearance && "front".equals(key)) {
+            int previous=front.length();
+            front=appearance.getString("front","");
+            refresh();
+            if(front.length()>previous && !editing()) reveal(front.substring(0,front.indexOf(',')));
+            return;
+        }
+        if(p==db || "pins".equals(key) || "showCompleted".equals(key) || "manual".equals(key) || "order".equals(key)) refresh();
     }
 
     void refresh() {
@@ -251,8 +282,9 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         currentDay = Task.today();
         manual=appearance.getBoolean("manual",false);
         sort.setText(manual ? "Sort: Manual  ▾" : "Sort: Priority  ▾");
+        pins=appearance.getStringSet("pins",Collections.emptySet());
         tasks = Task.select(db.getAll(),todayOnly ? currentDay : null,
-                manual ? appearance.getString("order","") : null);
+                manual ? appearance.getString("order","") : null,pins,front);
         boolean hideDone=!appearance.getBoolean("showCompleted",true);
         boolean hadTasks=!tasks.isEmpty();
         if(hideDone) {
@@ -385,7 +417,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             TextView choice=button(choices,mode ? "Manual" : "Priority",mode==manual ?
                     (nika ? Nika.IVORY : PAPER) : ink,v->{
                 dismissPicker();
-                appearance.edit().putBoolean("manual",mode).apply();
+                appearance.edit().remove("front").putBoolean("manual",mode).apply();
                 list.setSelection(0);
             });
             choice.setTextSize(12);
@@ -436,6 +468,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                 item.setOnClickListener(v->{
                     dismissPicker();
                     Task now=read(task.id);
+                    if(!manual) Profiles.front(appearance,task.id,false);
                     if(now!=null) store(now.rank(rank));
                     reveal(task.id);
                 });
@@ -451,18 +484,32 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         return value==null ? null : Task.decode(id,value);
     }
     private void store(Task task) {
+        boolean created=!db.contains(task.id);
         db.edit().putString(task.id,task.encode()).apply();
+        if(created || task.done) Profiles.front(appearance,task.id,created && !task.done);
+        notifyBot(task.id,created);
     }
-    private void deleteTask(String id) {
-        db.edit().remove(id).apply();
-        String old=appearance.getString("order","");
-        if(old.isEmpty()) return;
-        List<String> keys=new ArrayList<>(Arrays.asList(old.split(",")));
-        if(!keys.remove(id)) return;
-        String kept=TextUtils.join(",",keys);
-        // Drop the extra order record when the remaining tasks are already in default order.
-        if(kept.equals(Task.orderOf(Task.select(db.getAll(),null,"")))) kept=null;
-        appearance.edit().putString("order",kept).apply();
+    private void notifyBot(String id,boolean created) {
+        Context app=getContext().getApplicationContext();
+        if(app instanceof SyncHost) ((SyncHost)app).taskChanged(profile,id,created);
+    }
+    private void togglePin(String id) {
+        Set<String> next=new HashSet<>(pins);
+        if(!next.remove(id)) next.add(id);
+        appearance.edit().putStringSet("pins",next.isEmpty() ? null : next).apply();
+    }
+    private boolean linkedToHabitica(String id) {
+        SharedPreferences h=getContext().getSharedPreferences("habitica",0);
+        return h.contains("token") && profile.equals(h.getString("profile",null))
+                && (h.contains("base."+id) || h.contains("new."+id));
+    }
+    private void deleteTask(String id,boolean linked) {
+        Profiles.removeTask(db,appearance,id);
+        if(linked && linkedToHabitica(id)) {
+            SharedPreferences h=getContext().getSharedPreferences("habitica",0);
+            h.edit().putBoolean("delete."+id,true).apply();
+        }
+        notifyBot(id,false);
     }
     private void reveal(String id) {
         for(int i=0;i<tasks.size();i++) if(tasks.get(i).id.equals(id)) {
@@ -473,10 +520,11 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
     private void move(Task task,int direction) {
         int target=expandedAt+direction;
         if(!manual || target<0 || target>=tasks.size() || !task.id.equals(expanded)) return;
-        List<Task> ordered=Task.select(db.getAll(),null,appearance.getString("order",""));
+        List<Task> ordered=Task.select(db.getAll(),null,appearance.getString("order",""),
+                Collections.emptySet(),appearance.getString("front",""));
         String order=Task.swap(ordered,task.id,tasks.get(target).id);
         if(order!=null) {
-            appearance.edit().putString("order",order).apply();
+            appearance.edit().remove("front").putString("order",order).apply();
             reveal(task.id);
         }
     }
@@ -532,16 +580,23 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                 row.addView(label("+ Subtask",12,ink),new LayoutParams(0,-2,1));
                 row.addView(label("↑",19,ink),dp(48),dp(48));
                 row.addView(label("↓",19,ink),dp(48),dp(48));
+                row.addView(label("",12,ink),dp(64),dp(48));
             }
             TextView create=(TextView)row.getChildAt(0);
             create.setTextColor(accent);
             create.setTypeface(strong);
             create.setOnClickListener(v->edit(t,t.steps.size()));
+            TextView pin=(TextView)row.getChildAt(3);
+            pin.setText(pins.contains(t.id) ? "Unpin" : "Pin");
+            pin.setTypeface(strong);
+            pin.setTextColor(accent);
+            pin.setOnClickListener(v->{togglePin(t.id);reveal(t.id);});
             for(int j=1;j<=2;j++) {
                 int delta=j==1 ? -1 : 1;
                 int index=expandedAt+delta;
                 TextView arrow=(TextView)row.getChildAt(j);
-                boolean enabled=index>=0 && index<tasks.size() && tasks.get(index).done==t.done;
+                boolean enabled=index>=0 && index<tasks.size() && tasks.get(index).done==t.done
+                        && pins.contains(t.id)==pins.contains(tasks.get(index).id);
                 arrow.setVisibility(manual ? VISIBLE : GONE);
                 arrow.setTextColor(ink);
                 arrow.setAlpha(enabled ? 1f : .32f);
@@ -623,7 +678,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             check.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
             check.setChecked(t.done);
             check.setContentDescription(t.title);
-            check.setOnClickListener(v->db.edit().putString(t.id,t.toggle().encode()).apply());
+            check.setOnClickListener(v->store(t.toggle()));
             TextView rank=(TextView)row.getChildAt(1);
             badge(rank,t.priority);
             rank.setOnClickListener(v->priorityMenu(t));
@@ -641,12 +696,13 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             mark.setTextColor(muted);
             String summary=t.steps.isEmpty() ? "" : t.completedSteps()+"/"+t.steps.size()+" subtask"+(t.steps.size()==1?"":"s");
             if(!todayOnly && currentDay.equals(t.day)) summary+=summary.isEmpty() ? "Today" : " · Today";
+            if(pins.contains(t.id)) summary=summary.isEmpty() ? "Pinned" : "Pinned · "+summary;
             mark.setText(summary);
             mark.setVisibility(summary.isEmpty() ? GONE : VISIBLE);
             TextView arrow=(TextView)row.getChildAt(3);
             arrow.setTextColor(ink);
             arrow.setText(i==expandedAt ? "▴" : "▾");
-            arrow.setContentDescription((i==expandedAt ? "Collapse " : "Subtasks and ordering for ")+t.title);
+            arrow.setContentDescription((i==expandedAt ? "Collapse " : "Subtasks, pinning and ordering for ")+t.title);
             arrow.setOnClickListener(v->{
                 expanded=t.id.equals(expanded) ? null : t.id;
                 refresh();
@@ -714,14 +770,15 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             button(actions,"Delete",nika ? 0xff932d21 : PINK,v->{
                 TextView remove = (TextView)v;
                 remove.setText("Confirm");
-                if(!child && !task.steps.isEmpty()) {
-                    plan.setText("Delete with subtasks?");
+                boolean linked=!child && linkedToHabitica(task.id);
+                if(linked || (!child && !task.steps.isEmpty())) {
+                    plan.setText(linked ? "Delete here and in Habitica?" : "Delete with subtasks?");
                     plan.setEnabled(false);
                 }
                 remove.setOnClickListener(ok->{
                     if(!unchanged(task)) return;
                     if(child) store(task.changeStep(index,null));
-                    else deleteTask(task.id);
+                    else deleteTask(task.id,linked);
                     endEdit();
                 });
             });
