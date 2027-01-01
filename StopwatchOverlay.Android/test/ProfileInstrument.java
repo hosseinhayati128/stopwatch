@@ -1,6 +1,8 @@
 package app.stopwatch.pocket;
 
 import android.app.Instrumentation;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import android.content.Context;
@@ -346,6 +348,114 @@ public final class ProfileInstrument extends Instrumentation {
         check(p.active().equals(active) && p.records(local).contains("remote") && !p.records(active).contains("remote"));
     }
 
+    private void touch(View box,int action,float x) {
+        long now=android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent e=android.view.MotionEvent.obtain(now,now,action,x,12,0);
+        box.dispatchTouchEvent(e);
+        e.recycle();
+    }
+
+    private void checkFill(TaskPanel panel,LinearLayout row,int theme) {
+        int w=row.getWidth(),h=row.getHeight();
+        boolean task=row.getChildCount()==4;
+        View text=row.getChildAt(task ? 2 : 1);
+        TextView title=task ? (TextView)((LinearLayout)text).getChildAt(0) : (TextView)text;
+        check(title.getLineCount()>1);
+        Bitmap before=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Bitmap during=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        runOnMainSync(()->{
+            int paper=theme==Nika.DARK ? TaskPanel.PAPER : 0xfff4d79a;
+            before.eraseColor(paper);
+            during.eraseColor(paper);
+            row.draw(new Canvas(before));
+            long start=android.os.SystemClock.uptimeMillis()-560;
+            android.view.MotionEvent e=android.view.MotionEvent.obtain(start,start,0,12,12,0);
+            row.getChildAt(0).dispatchTouchEvent(e);
+            e.recycle();
+            row.draw(new Canvas(during));
+            touch(row.getChildAt(0),3,12);
+        });
+        // The fill covers the upper and lower row behind the letters, never the ink.
+        int letters=0;
+        for(int y=0;y<h;y++) for(int x=text.getLeft();x<w/2;x++) {
+            if(before.getPixel(x,y)!=title.getCurrentTextColor()) continue;
+            check(during.getPixel(x,y)==before.getPixel(x,y));
+            letters++;
+        }
+        check(letters>0);
+        for(int y:new int[]{panel.dp(8),h-panel.dp(8)}) {
+            check(before.getPixel(panel.dp(12),y)!=during.getPixel(panel.dp(12),y));
+            check(before.getPixel(w*3/4,y)==during.getPixel(w*3/4,y));
+        }
+        before.recycle();
+        during.recycle();
+    }
+
+    private void checkHold(Context c,Profiles p) throws Exception {
+        p.save(null,"Hold test");
+        String id=p.active();
+        Task sample=new Task("hold","Review the launch notes\nand confirm the schedule\nwith the team","",false)
+            .changeStep(0,new Task.Step("Confirm the meeting time\nand update the invitation\nfor the design team",false));
+        p.records(id).edit().putString(sample.id,sample.encode()).commit();
+        android.app.Activity a=startActivitySync(new android.content.Intent(c,android.app.Activity.class)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            TaskPanel[] panels=new TaskPanel[1];
+            runOnMainSync(()->{
+                panels[0]=new TaskPanel(a,new FloatingService());
+                a.setContentView(panels[0],new android.view.ViewGroup.LayoutParams(panels[0].dp(430),-1));
+            });
+            waitForIdleSync();
+            TaskPanel panel=panels[0];
+            ListView list=(ListView)((FrameLayout)panel.getChildAt(2)).getChildAt(1);
+            check(!p.options(id).contains("holdToCheck"));
+            for(int theme:new int[]{Nika.CLASSIC,Nika.DARK,Nika.PIXEL}) {
+                runOnMainSync(()->{
+                    c.getSharedPreferences("appearance",0).edit().putInt("theme",theme).apply();
+                    panel.applyTheme();
+                });
+                waitForIdleSync();
+                checkFill(panel,(LinearLayout)list.getChildAt(0),theme);
+            }
+            LinearLayout row=(LinearLayout)list.getChildAt(0);
+            View box=row.getChildAt(0);
+            runOnMainSync(()->{
+                touch(box,0,12);touch(box,1,12);
+                touch(box,0,12);touch(box,2,-1);touch(box,1,12);
+                touch(box,0,12);touch(box,3,12);
+            });
+            Thread.sleep(1100);
+            check(sample.encode().equals(p.records(id).getString("hold","")));
+            runOnMainSync(()->touch(box,0,12));
+            Thread.sleep(1150);
+            check(sample.toggle().encode().equals(p.records(id).getString("hold","")));
+            runOnMainSync(()->touch(box,1,12));
+            waitForIdleSync();
+            runOnMainSync(()->touch(((LinearLayout)list.getChildAt(0)).getChildAt(0),0,12));
+            Thread.sleep(1150);
+            check(sample.encode().equals(p.records(id).getString("hold","")));
+            runOnMainSync(()->((LinearLayout)list.getChildAt(0)).getChildAt(3).performClick());
+            waitForIdleSync();
+            checkFill(panel,(LinearLayout)list.getChildAt(2),Nika.PIXEL);
+            runOnMainSync(()->touch(((LinearLayout)list.getChildAt(2)).getChildAt(0),0,12));
+            Thread.sleep(1150);
+            check(Task.decode("hold",p.records(id).getString("hold","")).steps.get(0).done);
+            runOnMainSync(()->{
+                ((LinearLayout)panel.getChildAt(1)).getChildAt(2).performClick();
+                LinearLayout menu=(LinearLayout)((ScrollView)panel.getChildAt(3)).getChildAt(0);
+                menu.getChildAt(3).performClick();
+            });
+            waitForIdleSync();
+            check(!p.options(id).getBoolean("holdToCheck",true));
+            runOnMainSync(()->{
+                View tap=((LinearLayout)list.getChildAt(0)).getChildAt(0);
+                touch(tap,0,12);touch(tap,1,12);
+            });
+            waitForIdleSync();
+            check(Task.decode("hold",p.records(id).getString("hold","")).done);
+        } finally { runOnMainSync(a::finish); }
+    }
+
     @Override public void onStart() {
         Bundle result=new Bundle();
         try {
@@ -403,7 +513,8 @@ public final class ProfileInstrument extends Instrumentation {
             test.get();
             checkDeletes(c,p);
             checkInactiveDrive(p);
-            result.putString("result","PASS: persistent queue, concurrent edits, status, inactive pairing, two-way deletion and bulk guard, direct Habitica two-way merge and recovery, new tasks first, Telegram routing and lifecycle, pin and unpin, floating profile switch, return, cancel, main reader, floating Pixel frame, task expand/collapse and inline subtask");
+            checkHold(c,p);
+            result.putString("result","PASS: default hold, single-tap opt-out, multiline fills behind text in all themes, cancellations, reopen, subtask, persistent queue, concurrent edits, status, inactive pairing, two-way deletion and bulk guard, direct Habitica two-way merge and recovery, new tasks first, Telegram routing and lifecycle, pin and unpin, floating profile switch, return, cancel, main reader, floating Pixel frame, task expand/collapse and inline subtask");
             finish(-1,result);
         } catch(Throwable ex) {
             result.putString("result",android.util.Log.getStackTraceString(ex));

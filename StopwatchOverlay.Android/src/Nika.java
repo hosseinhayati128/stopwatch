@@ -92,6 +92,8 @@ final class Nika {
             outline.close();
         }
 
+        void clipInterior(Canvas c) { c.clipPath(inner); }
+
         @Override public void draw(Canvas c) {
             Rect b=getBounds();
             brush.setStyle(Paint.Style.FILL);

@@ -274,10 +274,11 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             if(front.length()>previous && !editing()) reveal(front.substring(0,front.indexOf(',')));
             return;
         }
-        if(p==db || "pins".equals(key) || "showCompleted".equals(key) || "manual".equals(key) || "order".equals(key)) refresh();
+        if(p==db || "holdToCheck".equals(key) || "pins".equals(key) || "showCompleted".equals(key) || "manual".equals(key) || "order".equals(key)) refresh();
     }
 
     void refresh() {
+        if(holding!=null) holding.cancelHold();
         if(db==null) return;
         currentDay = Task.today();
         manual=appearance.getBoolean("manual",false);
@@ -426,19 +427,24 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                     new Nika.Frame(this,pixel,mode==manual ? Nika.NAVY : Nika.CARD,Nika.BRASS)
                     : shape(mode==manual ? MINT : SOFT,dp(8)),dp(2)));
         }
-        CheckBox show=new CheckBox(getContext());
-        show.setText("Show completed");
-        show.setTextColor(ink);
-        show.setTypeface(body);
-        show.setTextSize(13);
-        show.setMinHeight(dp(48));
-        show.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
-        show.setChecked(appearance.getBoolean("showCompleted",true));
-        show.setOnClickListener(v->{
+        option(menu,"Show completed","showCompleted",true);
+        option(menu,"Hold to check (1 second)","holdToCheck",true);
+    }
+
+    private void option(LinearLayout menu,String title,String key,boolean fallback) {
+        CheckBox option=new CheckBox(getContext());
+        option.setText(title);
+        option.setTextColor(ink);
+        option.setTypeface(body);
+        option.setTextSize(13);
+        option.setMinHeight(dp(48));
+        option.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        option.setChecked(appearance.getBoolean(key,fallback));
+        option.setOnClickListener(v->{
             dismissPicker();
-            appearance.edit().putBoolean("showCompleted",show.isChecked()).apply();
+            appearance.edit().putBoolean(key,option.isChecked()).apply();
         });
-        menu.addView(show);
+        menu.addView(option);
     }
 
     private void badge(TextView view,int rank) {
@@ -529,7 +535,91 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         }
     }
 
-    private final class TaskCheck extends CheckBox {
+    private TaskCheck holding;
+    private long holdStart;
+    private final Paint meter=new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final class TaskRow extends LinearLayout {
+        TaskRow() { super(TaskPanel.this.getContext()); }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if(holding!=null && holding==getChildAt(0)) {
+                float progress=Math.min(1f,(android.os.SystemClock.uptimeMillis()-holdStart)/1000f);
+                meter.setColor(nika ? 0x78f39a19 : 0x4579e6bf);
+                if(pixel) drawPixels(canvas,progress);
+                else {
+                    int r=dp(5);
+                    canvas.drawRoundRect(0,dp(1),getWidth()*progress,getHeight()-dp(1),r,r,meter);
+                }
+                postInvalidateOnAnimation();
+            }
+            super.dispatchDraw(canvas);
+        }
+
+        private void drawPixels(Canvas canvas,float progress) {
+            int save=canvas.save();
+            if(getBackground() instanceof Nika.Frame) ((Nika.Frame)getBackground()).clipInterior(canvas);
+            // Only the leading edge needs individual tiles, even on a wide tablet.
+            int tile=dp(8);
+            int edge=(int)((getWidth()+2*tile)*progress/tile)*tile;
+            if(edge>2*tile) canvas.drawRect(0,0,edge-2*tile,getHeight(),meter);
+            for(int y=0;y<getHeight();y+=tile) {
+                boolean even=(y/tile)%2==0;
+                meter.setAlpha(even ? 120 : 76);
+                canvas.drawRect(edge-2*tile,y,edge-tile,y+tile,meter);
+                if(even) {
+                    meter.setAlpha(54);
+                    canvas.drawRect(edge-tile,y,edge,y+tile,meter);
+                }
+            }
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private final class TaskCheck extends CheckBox implements Runnable {
+        private void cancelHold() {
+            if(holding!=this) return;
+            holding=null;
+            removeCallbacks(this);
+            setPressed(false);
+            if(getParent() instanceof TaskRow) ((TaskRow)getParent()).invalidate();
+        }
+
+        @Override public void run() {
+            if(holding!=this) return;
+            cancelHold();
+            if(isShown() && isEnabled()) performClick();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if(!appearance.getBoolean("holdToCheck",true)) return super.onTouchEvent(e);
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN) {
+                if(holding!=null) holding.cancelHold();
+                if(!isEnabled()) return false;
+                holding=this;
+                holdStart=e.getEventTime();
+                setPressed(true);
+                ((TaskRow)getParent()).invalidate();
+                postDelayed(this,Math.max(0,holdStart+1000-android.os.SystemClock.uptimeMillis()));
+            } else if(holding==this) {
+                boolean inside=e.getX()>=0 && e.getX()<getWidth() && e.getY()>=0 && e.getY()<getHeight();
+                if(!inside || e.getPointerCount()!=1) cancelHold();
+                else if(e.getActionMasked()==MotionEvent.ACTION_UP && e.getEventTime()-holdStart>=1000) run();
+                else if(e.getActionMasked()!=MotionEvent.ACTION_MOVE) cancelHold();
+            }
+            return true;
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            cancelHold();
+            super.onDetachedFromWindow();
+        }
+
+        @Override public void onStartTemporaryDetach() {
+            cancelHold();
+            super.onStartTemporaryDetach();
+        }
+
         private Nika.Frame box,checked;
         private int current=-1;
         private final Paint tick=new Paint();
@@ -558,6 +648,10 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
                 canvas.drawLine(x-dp(1),y+dp(4),x+dp(5),y-dp(4),tick);
             }
         }
+    }
+
+    private String holdHint() {
+        return appearance.getBoolean("holdToCheck",true) ? "Hold for one second to toggle. " : "";
     }
 
     private final class Rows extends BaseAdapter {
@@ -617,7 +711,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
         private View step(Task parent,int index,LinearLayout row) {
             Task.Step s=parent.steps.get(index);
             if(row==null) {
-                row=new LinearLayout(getContext());
+                row=new TaskRow();
                 row.setPadding(dp(24),0,dp(6),0);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.addView(new TaskCheck(),dp(48),dp(48));
@@ -629,7 +723,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             CheckBox check=(CheckBox)row.getChildAt(0);
             check.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
             check.setChecked(s.done);
-            check.setContentDescription("Subtask: "+s.text);
+            check.setContentDescription(holdHint()+"Subtask: "+s.text);
             check.setOnClickListener(v->store(parent.changeStep(index,new Task.Step(s.text,!s.done))));
             TextView text=(TextView)row.getChildAt(1);
             text.setText(s.text);
@@ -646,7 +740,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             if(getItemViewType(i)==1) return tools(t,row);
             if(getItemViewType(i)==2) return step(t,i-expandedAt-2,row);
             if (row==null) {
-                row = new LinearLayout(getContext());
+                row = new TaskRow();
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 CheckBox check = new TaskCheck();
                 check.setGravity(Gravity.CENTER);
@@ -677,7 +771,7 @@ final class TaskPanel extends LinearLayout implements SharedPreferences.OnShared
             check.invalidate();
             check.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
             check.setChecked(t.done);
-            check.setContentDescription(t.title);
+            check.setContentDescription(holdHint()+t.title);
             check.setOnClickListener(v->store(t.toggle()));
             TextView rank=(TextView)row.getChildAt(1);
             badge(rank,t.priority);

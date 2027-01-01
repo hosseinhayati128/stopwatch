@@ -10,6 +10,11 @@ inside its row. Scroll the list to read it, tap again to collapse, or
 long-press to edit. Short titles open the editor directly. In the main app,
 clipped titles open a scrollable reader with Edit and Close controls.
 
+**Hold to check (1 second)** is on by default for each profile.
+Hold a checkbox until the row fills to complete or reopen a task or subtask.
+Progress fills behind the text, with a pixelated edge in Nika Pixel Voyage.
+Release early or slide away to cancel. Turn it off under **Sort** to use single taps.
+
 New Android and Telegram tasks appear just below pins, newest first.
 Select a sort mode again to reapply it. Manual moves save the displayed order.
 
